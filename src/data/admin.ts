@@ -1,0 +1,64 @@
+import type { AdminCategory, AdminPublicProfile, UserProfile } from '../types';
+
+/** Player-to-player chat gate. Mirrored in firestore.rules (streak >= 10). */
+export const CHAT_UNLOCK_STREAK = 10;
+
+/** Must match the region in functions/src/index.ts */
+export const FUNCTIONS_REGION = 'asia-south1';
+
+export const ADMIN_EMAIL = ((import.meta.env.VITE_ADMIN_EMAIL as string | undefined) ?? '')
+  .trim()
+  .toLowerCase();
+
+export const DEMO_ADMIN_PROFILE: AdminPublicProfile = {
+  uid: 'da-admin',
+  realName: (import.meta.env.VITE_ADMIN_DISPLAY_NAME as string | undefined) || 'Village Admin',
+  fruitId: 'mango',
+  paletteId: 'golden',
+};
+
+export interface CategoryMeta {
+  label: string;
+  short: string;
+  text: string;
+  bg: string;
+}
+
+export const ADMIN_CATEGORIES: Record<AdminCategory, CategoryMeta> = {
+  change: { label: 'Request a Change', short: 'Change', text: '#8A4B0F', bg: '#FFEBC9' },
+  community: { label: 'Create New Community', short: 'Community', text: '#5B2F8F', bg: '#EEE2FF' },
+  poll: { label: '9 PM Poll Idea', short: 'Poll Idea', text: '#1E5E8C', bg: '#DDF0FF' },
+  bug: { label: 'Bug / Feedback', short: 'Bug', text: '#9A2A22', bg: '#FFE0DC' },
+  direct: { label: 'Direct Chat', short: 'Direct', text: '#A0215E', bg: '#FFE0EE' },
+};
+
+export const LETTER_CATEGORIES: AdminCategory[] = ['change', 'community', 'poll', 'bug'];
+
+/**
+ * UI-side admin detection. The real gate is Firestore `users/{uid}.role == "admin"`,
+ * which is enforced by security rules and can only be set from the Firebase console / Admin SDK.
+ */
+export function isAdminUser(user: UserProfile | null): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return ADMIN_EMAIL.length > 0 && user.email.toLowerCase() === ADMIN_EMAIL;
+}
+
+export function hasChatUnlocked(streak: number | undefined): boolean {
+  return (streak ?? 0) >= CHAT_UNLOCK_STREAK;
+}
+
+export function dmThreadId(a: string, b: string): string {
+  return [a, b].sort().join('__');
+}
+
+export function timeAgo(ts: number): string {
+  const diff = Math.max(0, Date.now() - ts);
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  return `${d}d ago`;
+}

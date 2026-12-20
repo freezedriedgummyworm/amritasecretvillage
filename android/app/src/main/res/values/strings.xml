@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Amrita\'s Secret Village</string>
+    <string name="title_activity_main">Amrita\'s Secret Village</string>
+    <string name="package_name">edu.amrita.secretvillage</string>
+    <string name="custom_url_scheme">edu.amrita.secretvillage</string>
+</resources>

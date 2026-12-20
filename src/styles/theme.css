@@ -1,0 +1,230 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  /* Allow vertical scrolling strictly inside explicit modal/picker scroll regions */
+  .scroll-y {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Pure CSS parchment texture (zero raster images) */
+.parchment-note {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.72), transparent 52%),
+    radial-gradient(circle at 86% 88%, rgba(215, 180, 125, 0.34), transparent 56%),
+    linear-gradient(168deg, #fdf5e4 0%, #f8ebd0 65%, #f0dcba 100%);
+  border: 2px solid #d5b482;
+  box-shadow:
+    0 18px 40px rgba(42, 24, 12, 0.32),
+    0 4px 10px rgba(42, 24, 12, 0.16),
+    inset 0 0 22px rgba(181, 137, 78, 0.18);
+}
+
+.parchment-ribbon {
+  background: linear-gradient(180deg, #f3dfba 0%, #e7cca0 100%);
+  border: 1.5px solid #c9a46d;
+  box-shadow: 0 2px 0 rgba(138, 99, 52, 0.2);
+}
+
+.btn-golden {
+  background: linear-gradient(180deg, #ffce4f 0%, #f5a623 55%, #e58d12 100%);
+  border: 2px solid #c0710a;
+  box-shadow:
+    0 4px 0 #a85f05,
+    0 10px 22px rgba(212, 131, 13, 0.35),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+
+.btn-golden:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #a85f05,
+    0 5px 12px rgba(212, 131, 13, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.btn-coral {
+  background: linear-gradient(180deg, #ff8d6e 0%, #f26a4b 60%, #e15233 100%);
+  border: 2px solid #bf3f24;
+  box-shadow:
+    0 4px 0 #a6341c,
+    0 10px 20px rgba(242, 106, 75, 0.3),
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+
+.btn-coral:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 #a6341c,
+    0 4px 10px rgba(242, 106, 75, 0.24);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) rotate(-1.6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-0.8deg);
+  }
+}
+
+@keyframes bounceFruit {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.04);
+  }
+}
+
+.anim-pop-note {
+  animation: popIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-float {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}
+
+.anim-fruit-bounce {
+  animation: bounceFruit 1.8s ease-in-out infinite;
+}
+
+/* Text inputs must stay selectable/typeable inside the locked viewport (iOS WebKit) */
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+
+@keyframes beaconPulse {
+  0%, 100% { opacity: 0.5; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+.anim-beacon {
+  animation: beaconPulse 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.5); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.anim-twinkle {
+  animation: twinkle 1.9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes planeDrift {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(-24px, 14px) rotate(-10deg); opacity: 0; }
+}
+
+.anim-plane {
+  animation: planeDrift 3.2s ease-in-out infinite;
+}
+
+@keyframes badgeGlow {
+  0%, 100% { box-shadow: 0 0 0 1px #8c5905, 0 0 6px rgba(255, 200, 60, 0.5); }
+  50% { box-shadow: 0 0 0 1px #8c5905, 0 0 14px rgba(255, 214, 90, 0.95); }
+}
+
+.admin-badge {
+  background: linear-gradient(180deg, #5a3418 0%, #3a1f0d 100%);
+  color: #ffd76a;
+  text-shadow: 0 0 6px rgba(255, 210, 90, 0.85);
+  animation: badgeGlow 2s ease-in-out infinite;
+}
+
+@keyframes sendPlane {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate(150px, -240px) rotate(-28deg) scale(0.35); opacity: 0; }
+}
+
+.anim-send-plane {
+  animation: sendPlane 900ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.anim-sheet {
+  animation: sheetUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes waterShimmer {
+  0%, 100% { stroke-dashoffset: 0; opacity: 0.65; }
+  50% { stroke-dashoffset: 28; opacity: 0.95; }
+}
+
+.anim-shimmer {
+  animation: waterShimmer 3.8s linear infinite;
+}
+
+@keyframes fairyTwinkle {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.anim-fairy {
+  animation: fairyTwinkle 2.1s ease-in-out infinite;
+}
+
+@keyframes avatarBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
+}
+
+.anim-bob {
+  animation: avatarBob 2.4s ease-in-out infinite;
+}
+
+.safe-pt {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+
+.safe-pb {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}

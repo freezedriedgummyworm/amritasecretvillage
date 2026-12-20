@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userData(request.auth.uid).get('role', 'player') == 'admin';
+    }
+
+    function isAdminUid(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && userData(uid).get('role', 'player') == 'admin';
+    }
+
+    // 10-day streak gate for player-to-player chat
+    function chatUnlocked(uid) {
+      return userData(uid).get('streak', 0) >= 10;
+    }
+
+    function validText(t) {
+      return t is string && t.size() > 0 && t.size() <= 1000;
+    }
+
+    // ---------- 1-of-1 Fruit + Colour claims (create-once) ----------
+    match /claims/{comboId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.comboId == comboId;
+      allow update, delete: if false;
+    }
+
+    // ---------- Public villager profiles ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.get('role', 'player') == 'player'
+        && request.resource.data.streak == 1
+        && request.resource.data.vibeCoins == 50;
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == uid
+          && !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['role', 'streak', 'vibeCoins', 'lastCheckInDay', 'uid'])
+          && (!('avatar' in resource.data) || request.resource.data.avatar == resource.data.avatar)
+        )
+        // Allow another villager to send a friend request (only touches friendRequests)
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendRequests'])
+      );
+      allow delete: if false;
+    }
+
+    // ---------- Real name / vibe profile (masked until BOTH players hit 10 days) ----------
+    match /private_profiles/{uid} {
+      allow read: if signedIn() && (
+        request.auth.uid == uid
+        || isAdmin()
+        || (chatUnlocked(request.auth.uid) && chatUnlocked(uid))
+      );
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // ---------- Residential lanes & colonies ----------
+    match /lanes/{laneId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn();
+      allow delete: if false;
+    }
+
+    match /colonies/{colonyId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn();
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.senderUid == request.auth.uid
+          && validText(request.resource.data.text);
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ---------- DA ADMIN public identity ----------
+    match /public/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin() && docId == 'admin';
+    }
+
+    // ---------- Postbox letters + always-on DA ADMIN chat ----------
+    match /admin_messages/{msgId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.threadUid == request.auth.uid);
+
+      allow create: if signedIn() && validText(request.resource.data.text) && (
+        (
+          request.resource.data.direction == 'to_admin'
+          && request.resource.data.read == false
+          && (
+            (request.resource.data.anonymous == false
+              && request.resource.data.threadUid == request.auth.uid)
+            || (request.resource.data.anonymous == true
+              && request.resource.data.category != 'direct'
+              && request.resource.data.threadUid == null
+              && request.resource.data.senderAvatar == null)
+          )
+        )
+        || (request.resource.data.direction == 'to_player' && isAdmin())
+      );
+
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Village Noticeboard & Postbox Corkboard ----------
+    match /noticeboard/{postId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /corkboard/{pinId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------- Player-to-player DMs (10-day streak gate OR DA ADMIN) ----------
+    match /dm_threads/{threadId} {
+      allow read: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.members);
+
+      allow create: if signedIn()
+        && request.resource.data.members.size() == 2
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && threadId == request.resource.data.members[0] + '__' + request.resource.data.members[1]
+        && (
+          isAdminUid(request.resource.data.members[0])
+          || isAdminUid(request.resource.data.members[1])
+          || (chatUnlocked(request.resource.data.members[0]) && chatUnlocked(request.resource.data.members[1]))
+        );
+
+      allow update, delete: if false;
+
+      match /messages/{messageId} {
+        function members() {
+          return get(/databases/$(database)/documents/dm_threads/$(threadId)).data.members;
+        }
+
+        allow read: if signedIn() && request.auth.uid in members();
+        allow create: if signedIn()
+          && request.auth.uid in members()
+          && request.resource.data.senderUid == request.auth.uid
+          && validText(request.resource.data.text)
+          && (
+            isAdminUid(members()[0])
+            || isAdminUid(members()[1])
+            || (chatUnlocked(members()[0]) && chatUnlocked(members()[1]))
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- Alias direct_chats/{chatId}/messages/{msgId} per Section 8 ----------
+    match /direct_chats/{chatId}/messages/{msgId} {
+      allow read, create: if signedIn()
+        && (isAdmin() || chatUnlocked(request.auth.uid))
+        && (request.method == 'get' || request.method == 'list' || validText(request.resource.data.text));
+      allow update, delete: if false;
+    }
+
+    // ---------- Community Halls (Culture Plaza) ----------
+    match /halls/{hallId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+
+      match /entries/{entryId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && validText(request.resource.data.content);
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes', 'upvotedBy']);
+        allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      }
+    }
+
+    // ---------- Doorstep Drops ----------
+    match /doorstep_drops/{dropId} {
+      allow read: if signedIn()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.collected == false;
+      allow update: if signedIn()
+        && resource.data.toUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collected']);
+      allow delete: if false;
+    }
+
+    // ---------- 9 PM Daily Village Polls ----------
+    match /polls/{date} {
+      allow read: if signedIn();
+      allow create, update: if signedIn();
+      allow delete: if isAdmin();
+    }
+  }
+}
