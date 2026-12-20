@@ -119,9 +119,9 @@ export function VillageShell({
 
   const handleVisitHouse = (_laneId: string, residentUid: string) => {
     setProfileOpen(false);
-    const pos = findResidentPos(lanes, residentUid);
+    const pos = findResidentPos(lanes, residentUid, loops.halls);
     if (pos) {
-      panMapTo(pos.x, pos.y, 1.0, pos.laneName);
+      panMapTo(pos.x, pos.y, 1.35, pos.laneName);
     }
   };
 
