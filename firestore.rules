@@ -11,9 +11,9 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid)).data;
     }
 
-    // Strictly ONE DA ADMIN email — replace YOUR_ADMIN_EMAIL before deploying
+    // Strictly ONE DA ADMIN email
     function isAdminEmail() {
-      return signedIn() && request.auth.token.email == 'YOUR_ADMIN_EMAIL';
+      return signedIn() && request.auth.token.email == 'rsvsavithri@gmail.com';
     }
 
     function isAdmin() {
@@ -22,7 +22,7 @@ service cloud.firestore {
           signedIn()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
           && userData(request.auth.uid).get('role', 'player') == 'admin'
-          && request.auth.token.email == 'YOUR_ADMIN_EMAIL'
+          && request.auth.token.email == 'rsvsavithri@gmail.com'
         );
     }
 

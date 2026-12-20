@@ -6,7 +6,9 @@ export const CHAT_UNLOCK_STREAK = 10;
 /** Must match the region in functions/src/index.ts */
 export const FUNCTIONS_REGION = 'asia-south1';
 
-export const ADMIN_EMAIL = ((import.meta.env.VITE_ADMIN_EMAIL as string | undefined) ?? '')
+export const ADMIN_EMAIL = (
+  (import.meta.env.VITE_ADMIN_EMAIL as string | undefined) || 'rsvsavithri@gmail.com'
+)
   .trim()
   .toLowerCase();
 
