@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'preact/hooks';
+import { useId, useMemo, useState } from 'preact/hooks';
 import {
   ADMIN_POS,
   POSTBOX_POS,
@@ -42,6 +42,7 @@ export function VillageOverviewModal({
   onNavigate,
 }: VillageOverviewModalProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const [search, setSearch] = useState('');
   const layout = useMemo(() => buildVillageLayout(lanes, halls), [lanes, halls]);
   const b = layout.bounds;
 
@@ -75,6 +76,28 @@ export function VillageOverviewModal({
     onClose();
   };
 
+  const searchMatches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const results: Array<{ id: string; label: string; kind: string; x: number; y: number; scale: number }> = [];
+    friendPins.forEach((fp) => {
+      if (fp.label.toLowerCase().includes(q) || fp.laneName.toLowerCase().includes(q)) {
+        results.push({ id: `f-${fp.uid}`, label: fp.label, kind: 'Friend', x: fp.x, y: fp.y, scale: 1.35 });
+      }
+    });
+    layout.arches.forEach((a) => {
+      if (a.laneName.toLowerCase().includes(q)) {
+        results.push({ id: `l-${a.laneId}`, label: a.laneName, kind: 'Lane', x: a.centerX, y: a.centerY, scale: 1.0 });
+      }
+    });
+    layout.halls.forEach((h) => {
+      if (h.hall.name.toLowerCase().includes(q) || h.hall.shortName.toLowerCase().includes(q)) {
+        results.push({ id: `h-${h.hall.id}`, label: h.hall.shortName, kind: 'Hall', x: h.x, y: h.y, scale: 1.4 });
+      }
+    });
+    return results.slice(0, 6);
+  }, [search, friendPins, layout]);
+
   const meadowId = `ov-meadow-${uid}`;
   const streamId = `ov-stream-${uid}`;
 
@@ -98,6 +121,31 @@ export function VillageOverviewModal({
         >
           Close ✕
         </button>
+      </div>
+
+      {/* Search Bar: Search friend, hall, or lane... */}
+      <div class="relative px-4 pb-2">
+        <input
+          type="text"
+          value={search}
+          onInput={(e) => setSearch((e.currentTarget as HTMLInputElement).value)}
+          placeholder="🔍 Search friend, hall, or lane..."
+          class="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-[12.5px] text-white placeholder:text-white/60 outline-none focus:border-[#B5E8A8]"
+        />
+        {searchMatches.length > 0 && (
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
+            {searchMatches.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => go(m.x, m.y, m.scale, m.label)}
+                class="rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-extrabold text-bark shadow active:scale-95"
+              >
+                {m.kind === 'Friend' ? '🤝' : m.kind === 'Hall' ? '🏛' : '🏡'} {m.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Live Location Legend */}

@@ -2,6 +2,7 @@ export type ScreenId =
   | 'welcome'
   | 'picker'
   | 'mcq'
+  | 'reveal'
   | 'village';
 
 export type FruitId =
@@ -60,9 +61,26 @@ export interface AvatarClaim {
 export interface McqAnswers {
   language: string;
   artist: string;
-  fuel: string;
-  wyr: string;
-  lifestyle: string;
+  food: string;
+  /** Backward-compatible read fallback for older docs */
+  fuel?: string;
+  drink: string;
+  taste: string;
+  wyrAcademics: string;
+  wyrCampus: string;
+  wyrChaos: string;
+  wyrSuperpower: string;
+  wyrFood: string;
+  weekend: string;
+  archetype: string;
+  watchVibe: string;
+  inBag: string;
+  socialBattery: string;
+  sleepSchedule: string;
+  hobby: string;
+  campusSpot: string;
+  textingStyle: string;
+  lookingFor: string;
 }
 
 export type UserRole = 'player' | 'admin';
@@ -241,13 +259,7 @@ export interface LaneDoc {
   themeTag: string;
   maxHouses: number;
   houseCount: number;
-  vibeCounts: {
-    language: Record<string, number>;
-    artist: Record<string, number>;
-    fuel: Record<string, number>;
-    wyr: Record<string, number>;
-    lifestyle: Record<string, number>;
-  };
+  vibeCounts: Record<string, Record<string, number>>;
   residents: VillagerPreview[];
   createdAt: number;
 }
@@ -272,6 +284,8 @@ export interface UserProfile {
     label: string;
   };
   mcqAnswers?: McqAnswers;
+  quizCompleted?: boolean;
+  vibeTags?: string[];
   laneId?: string;
   laneName?: string;
   houseIndex?: number;

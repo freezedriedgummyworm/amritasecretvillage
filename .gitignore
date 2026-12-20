@@ -4,6 +4,10 @@ dist/
 .env.local
 functions/node_modules/
 functions/lib/
+android/app/build/
+android/.gradle/
+.gradle/
+local.properties
 .DS_Store
 Thumbs.db
 *.log

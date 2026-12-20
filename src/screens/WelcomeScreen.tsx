@@ -9,16 +9,17 @@ import {
 } from '../svg/VillageIcons';
 import { isFirebaseConfigured } from '../services/firebase';
 import { sound } from '../audio/soundEngine';
-import { hapticMedium } from '../utils/haptics';
+import { hapticMedium, hapticWarning } from '../utils/haptics';
 
 interface WelcomeScreenProps {
+  authError: string | null;
   onStartAuth: () => Promise<void>;
 }
 
-export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
+export function WelcomeScreen({ authError, onStartAuth }: WelcomeScreenProps) {
   const [loading, setLoading] = useState(false);
 
-  const handleClaim = async () => {
+  const handleSignIn = async () => {
     if (loading) return;
     sound.unlock();
     sound.pop();
@@ -26,6 +27,8 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
     setLoading(true);
     try {
       await onStartAuth();
+    } catch {
+      hapticWarning();
     } finally {
       setLoading(false);
     }
@@ -36,9 +39,8 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
       <VillageBackdrop />
 
       {/* Pinned tilted parchment note */}
-      <div class="relative z-10 mt-6 flex w-full max-w-[360px] flex-1 flex-col justify-center">
-        <div class="parchment-note anim-pop-note relative rounded-[6px] px-5 pb-6 pt-8 text-bark">
-          {/* Thumbtack */}
+      <div class="relative z-10 mt-5 flex w-full max-w-[360px] flex-1 flex-col justify-center">
+        <div class="parchment-note anim-pop-note relative rounded-[6px] px-5 pb-5 pt-7 text-bark">
           <div class="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2">
             <IconThumbtack size={38} />
           </div>
@@ -52,18 +54,17 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
                 AMRITA&apos;S SECRET VILLAGE
               </h1>
             </div>
-            <p class="mx-auto mt-2.5 max-w-[270px] text-[13px] font-medium leading-snug text-bark-soft">
+            <p class="mx-auto mt-2 max-w-[270px] text-[13px] font-medium leading-snug text-bark-soft">
               Welcome! This is a hidden little village built just for campus.
             </p>
           </div>
 
-          {/* 4 Exact Bullet Items */}
-          <ul class="mt-4 space-y-3">
+          <ul class="mt-3.5 space-y-2.5">
             <li class="flex items-start gap-3">
               <div class="mt-0.5 shrink-0">
-                <IconHouse size={40} />
+                <IconHouse size={38} />
               </div>
-              <div class="text-[12.5px] leading-snug">
+              <div class="text-[12px] leading-snug">
                 <p class="font-extrabold text-bark">• Your Own House</p>
                 <p class="text-bark-soft">
                   Answer a few random questions and get placed right next to people who share your exact vibe.
@@ -73,9 +74,9 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
 
             <li class="flex items-start gap-3">
               <div class="mt-0.5 shrink-0">
-                <IconFruitTrio size={40} />
+                <IconFruitTrio size={38} />
               </div>
-              <div class="text-[12.5px] leading-snug">
+              <div class="text-[12px] leading-snug">
                 <p class="font-extrabold text-bark">• 1-of-1 Fruit Avatars</p>
                 <p class="text-bark-soft">
                   Pick a fruit and a colour—once you claim it, nobody else in the entire college can have it.
@@ -85,9 +86,9 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
 
             <li class="flex items-start gap-3">
               <div class="mt-0.5 shrink-0">
-                <IconHall size={40} />
+                <IconHall size={38} />
               </div>
-              <div class="text-[12.5px] leading-snug">
+              <div class="text-[12px] leading-snug">
                 <p class="font-extrabold text-bark">• Community Halls</p>
                 <p class="text-bark-soft">
                   Hang out in halls for Anime, Dance, Music, and Languages from across India.
@@ -97,9 +98,9 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
 
             <li class="flex items-start gap-3">
               <div class="mt-0.5 shrink-0">
-                <IconPostbox size={40} />
+                <IconPostbox size={38} />
               </div>
-              <div class="text-[12.5px] leading-snug">
+              <div class="text-[12px] leading-snug">
                 <p class="font-extrabold text-bark">• Talk to DA ADMIN Anytime</p>
                 <p class="text-bark-soft">
                   Tap the Giant Hot Pink Postbox to suggest changes you want or ask to create brand-new communities!
@@ -108,26 +109,32 @@ export function WelcomeScreen({ onStartAuth }: WelcomeScreenProps) {
             </li>
           </ul>
 
-          <div class="mt-4 text-center text-[13.5px] font-bold text-bark">
+          <div class="mt-3.5 text-center text-[13px] font-bold text-bark">
             Find your twin! Welcome aboard.
           </div>
         </div>
       </div>
 
-      {/* Bottom Golden CTA */}
-      <div class="relative z-10 mb-2 mt-4 flex w-full max-w-[330px] flex-col items-center">
+      {/* Bottom Strict Gmail Login Gate CTA + Error/Retry Banner */}
+      <div class="relative z-10 mb-2 mt-3 flex w-full max-w-[336px] flex-col items-center">
+        {(authError || !isFirebaseConfigured) && (
+          <div class="mb-2.5 w-full rounded-xl border border-[#F2B8B0] bg-[#3A1614]/90 px-3 py-2 text-center text-[11px] font-bold text-[#FFDAD6] shadow-md backdrop-blur-sm">
+            {authError ??
+              'Firebase keys missing in .env — add your Firebase config to enable Google (Gmail) Sign-In.'}
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={handleClaim}
+          onClick={handleSignIn}
           disabled={loading}
-          class="btn-golden w-full rounded-2xl px-6 py-3.5 text-center text-[17px] font-extrabold tracking-wide text-white drop-shadow-sm disabled:opacity-70"
+          class="btn-golden w-full rounded-2xl px-5 py-3.5 text-center text-[15.5px] font-extrabold tracking-wide text-white drop-shadow-sm disabled:opacity-70"
         >
-          {loading ? 'Opening village gate…' : 'CLAIM YOUR FRUIT →'}
+          {loading ? 'Signing in with Google…' : 'Continue with Google (Gmail) →'}
         </button>
-        <p class="mt-2.5 text-[11.5px] font-semibold text-white drop-shadow">
-          {isFirebaseConfigured
-            ? 'Google Sign-In Required • Campus Only'
-            : 'Demo Mode Ready • Connect Firebase in .env for Live Auth'}
+
+        <p class="mt-2 text-[11px] font-semibold text-white drop-shadow">
+          Google (Gmail) Sign-In Required • No Guest Access
         </p>
       </div>
     </div>

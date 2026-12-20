@@ -11,10 +11,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid)).data;
     }
 
+    // Strictly ONE DA ADMIN email — replace YOUR_ADMIN_EMAIL before deploying
+    function isAdminEmail() {
+      return signedIn() && request.auth.token.email == 'YOUR_ADMIN_EMAIL';
+    }
+
     function isAdmin() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && userData(request.auth.uid).get('role', 'player') == 'admin';
+      return isAdminEmail()
+        || (
+          signedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && userData(request.auth.uid).get('role', 'player') == 'admin'
+          && request.auth.token.email == 'YOUR_ADMIN_EMAIL'
+        );
     }
 
     function isAdminUid(uid) {

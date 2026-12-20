@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import {
   MCQ_QUESTIONS,
   getArtistOptionsForGenre,
   getOptionLabel,
+  matchesOptionQuery,
 } from '../data/questions';
 import { FruitAvatar } from '../svg/FruitAvatar';
 import { IconBack } from '../svg/VillageIcons';
@@ -20,14 +21,23 @@ interface McqScreenProps {
 export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqScreenProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<Partial<McqAnswers>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [browseAllArtists, setBrowseAllArtists] = useState(false);
 
   const current = MCQ_QUESTIONS[stepIndex];
   const isArtistStep = current.key === 'artist';
-  const options = isArtistStep
-    ? getArtistOptionsForGenre(answers.language)
+  const rawOptions = isArtistStep
+    ? getArtistOptionsForGenre(answers.language, browseAllArtists)
     : current.options;
+
+  const filteredOptions = useMemo(() => {
+    if (!current.searchable || !searchQuery.trim()) return rawOptions;
+    return rawOptions.filter((opt) => matchesOptionQuery(opt, searchQuery));
+  }, [rawOptions, current.searchable, searchQuery]);
+
   const selectedValue = answers[current.key];
   const isLast = stepIndex === MCQ_QUESTIONS.length - 1;
+  const pct = Math.round(((stepIndex + 1) / MCQ_QUESTIONS.length) * 100);
 
   const handlePick = (val: string) => {
     sound.unlock();
@@ -52,86 +62,126 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
     }
     sound.pop();
     hapticTap();
+    setSearchQuery('');
     setStepIndex((i) => i + 1);
   };
 
-  const subtitle = isArtistStep && answers.language
-    ? `Top ${getOptionLabel('language', answers.language)} artists — pick your favourite.`
-    : current.subtitle;
+  const handleBack = () => {
+    if (stepIndex === 0) return;
+    sound.tap();
+    hapticTap();
+    setSearchQuery('');
+    setStepIndex((i) => i - 1);
+  };
+
+  const subtitle =
+    isArtistStep && !browseAllArtists && answers.language
+      ? `Top ${getOptionLabel('language', answers.language)} artists — or tap Browse All.`
+      : current.subtitle;
 
   return (
     <div class="flex h-full w-full flex-col bg-cream text-bark safe-pt safe-pb">
-      {/* Top Progress Bar */}
+      {/* Top Progress Bar (X / 20) */}
       <div class="flex items-center gap-3 px-4 pb-2 pt-2">
         <button
           type="button"
-          onClick={() => {
-            if (stepIndex > 0) {
-              sound.tap();
-              setStepIndex((i) => i - 1);
-            }
-          }}
+          onClick={handleBack}
           disabled={stepIndex === 0}
-          class="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6D6BC] bg-white shadow-card disabled:opacity-35"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E6D6BC] bg-white shadow-card disabled:opacity-35"
           aria-label="Previous question"
         >
           <IconBack size={18} />
         </button>
 
-        <div class="flex flex-1 gap-1.5">
-          {MCQ_QUESTIONS.map((q, idx) => (
+        <div class="flex-1">
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#EADDC6]">
             <div
-              key={q.key}
-              class={`h-2 flex-1 rounded-full transition-colors ${
-                idx <= stepIndex ? 'bg-golden' : 'bg-[#EADDC6]'
-              }`}
+              class="h-full rounded-full bg-gradient-to-r from-[#F5A623] to-[#F26A4B] transition-all duration-200"
+              style={{ width: `${pct}%` }}
             />
-          ))}
+          </div>
         </div>
 
-        <span class="text-[12px] font-extrabold text-bark-soft">
-          {stepIndex + 1}/{MCQ_QUESTIONS.length}
+        <span class="shrink-0 text-[12px] font-extrabold text-bark-soft">
+          {stepIndex + 1} / {MCQ_QUESTIONS.length}
         </span>
       </div>
 
       {/* Avatar Badge */}
-      <div class="mt-2 flex items-center justify-center gap-2 px-5">
-        <FruitAvatar fruitId={fruitId} paletteId={paletteId} size={42} />
-        <div class="rounded-full border border-[#EAD5AE] bg-[#FDF1D6] px-3 py-1 text-[12px] font-bold text-bark">
+      <div class="mt-1 flex items-center justify-center gap-2 px-5">
+        <FruitAvatar fruitId={fruitId} paletteId={paletteId} size={38} />
+        <div class="rounded-full border border-[#EAD5AE] bg-[#FDF1D6] px-3 py-1 text-[11.5px] font-bold text-bark">
           Placing <span class="font-extrabold">{avatarLabel}</span>
         </div>
       </div>
 
-      {/* Question Card */}
-      <div class="mt-3 px-5 text-center">
-        <h2 class="text-[20px] font-extrabold leading-tight text-bark">
-          {current.title}
-        </h2>
-        <p class="mt-1 text-[12.5px] text-bark-soft">{subtitle}</p>
+      {/* Question Header */}
+      <div class="mt-2.5 px-5 text-center">
+        <h2 class="text-[19px] font-extrabold leading-tight text-bark">{current.title}</h2>
+        <p class="mt-0.5 text-[12px] text-bark-soft">{subtitle}</p>
       </div>
 
-      {/* Options */}
-      <div class="scroll-y mt-3 flex-1 px-4 pb-3">
-        <div class="grid grid-cols-2 gap-2">
-          {options.map((opt) => {
-            const active = selectedValue === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => handlePick(opt.value)}
-                class={`flex items-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-left text-[12.5px] font-bold transition-all active:scale-[0.97] ${
-                  active
-                    ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark shadow-sm'
-                    : 'border-[#EDE1CC] bg-white text-bark-soft shadow-card'
-                }`}
-              >
-                <span class="shrink-0 text-[16px] leading-none">{opt.emoji}</span>
-                <span class="leading-tight">{opt.label}</span>
-              </button>
-            );
-          })}
+      {/* Optional Search + Browse All Artists toggle (Q2 Artist & Q3 Favourite Food) */}
+      {current.searchable && (
+        <div class="mt-2.5 flex items-center gap-2 px-4">
+          <input
+            type="text"
+            value={searchQuery}
+            onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
+            placeholder={
+              isArtistStep ? 'Search artist (e.g. Anirudh, rosie, Seedhe Maut)…' : 'Search food (e.g. Biryani, Dosa, Momos)…'
+            }
+            class="min-w-0 flex-1 rounded-xl border border-[#DFCEB2] bg-white px-3 py-2 text-[12.5px] text-bark outline-none focus:border-[#C99B3B]"
+          />
+          {isArtistStep && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                hapticTap();
+                setBrowseAllArtists((b) => !b);
+              }}
+              class={`shrink-0 rounded-xl border-2 px-2.5 py-2 text-[11px] font-extrabold transition-colors ${
+                browseAllArtists
+                  ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark'
+                  : 'border-[#E6D6BC] bg-white text-bark-soft'
+              }`}
+            >
+              {browseAllArtists ? 'All Artists ✓' : 'Browse All'}
+            </button>
+          )}
         </div>
+      )}
+
+      {/* Scrollable Pill/Chip Grid */}
+      <div class="scroll-y mt-3 flex-1 px-4 pb-3">
+        {filteredOptions.length === 0 ? (
+          <p class="mt-8 text-center text-[12.5px] font-semibold text-bark-soft">
+            No matches for “{searchQuery}”.
+            {isArtistStep && !browseAllArtists && ' Try tapping Browse All!'}
+          </p>
+        ) : (
+          <div class="grid grid-cols-2 gap-2">
+            {filteredOptions.map((opt) => {
+              const active = selectedValue === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => handlePick(opt.value)}
+                  class={`flex items-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-left text-[12px] font-bold transition-all active:scale-[0.97] ${
+                    active
+                      ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark shadow-sm'
+                      : 'border-[#EDE1CC] bg-white text-bark-soft shadow-card'
+                  }`}
+                >
+                  <span class="shrink-0 text-[15px] leading-none">{opt.emoji}</span>
+                  <span class="leading-tight">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Continue CTA */}
@@ -140,9 +190,9 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
           type="button"
           onClick={handleNext}
           disabled={!selectedValue}
-          class="btn-golden w-full rounded-2xl px-6 py-3.5 text-[16px] font-extrabold text-white disabled:opacity-45"
+          class="btn-golden w-full rounded-2xl px-6 py-3.5 text-[15.5px] font-extrabold text-white disabled:opacity-45"
         >
-          {isLast ? 'Find My Lane & Neighbours →' : 'Next Question →'}
+          {isLast ? 'Reveal My Colony & Neighbours →' : 'Next Question →'}
         </button>
       </div>
     </div>
