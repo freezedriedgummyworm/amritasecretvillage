@@ -54,14 +54,20 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.get('role', 'player') == 'player'
+        && (
+          request.resource.data.get('role', 'player') == 'player'
+          || (isAdminEmail() && request.resource.data.get('role', 'player') == 'admin')
+        )
         && request.resource.data.streak == 1
         && request.resource.data.vibeCoins == 50;
       allow update: if signedIn() && (
         (
           request.auth.uid == uid
-          && !request.resource.data.diff(resource.data).affectedKeys()
-                .hasAny(['role', 'streak', 'vibeCoins', 'lastCheckInDay', 'uid'])
+          && (
+            isAdminEmail()
+            || !request.resource.data.diff(resource.data).affectedKeys()
+                  .hasAny(['role', 'streak', 'vibeCoins', 'lastCheckInDay', 'uid'])
+          )
           && (!('avatar' in resource.data) || request.resource.data.avatar == resource.data.avatar)
         )
         // Allow another villager to send a friend request (only touches friendRequests)

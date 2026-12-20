@@ -11,23 +11,31 @@ import {
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './firebase';
 import { clearLocalUser, saveLocalUser } from './storage';
+import { ADMIN_EMAIL } from '../data/admin';
 import type { McqAnswers, PrivateProfile, UserProfile } from '../types';
 
 async function hydrateOrCreateProfile(u: User): Promise<UserProfile> {
   if (!db) throw new Error('Firestore is not initialized.');
   const realName = u.displayName ?? 'Villager';
-  const email = u.email ?? '';
+  const email = (u.email ?? '').trim().toLowerCase();
+  const isConfiguredAdmin = ADMIN_EMAIL.length > 0 && email === ADMIN_EMAIL;
 
   const userRef = doc(db, 'users', u.uid);
   const privateRef = doc(db, 'private_profiles', u.uid);
   const snap = await getDoc(userRef);
 
   if (snap.exists()) {
+    const existing = snap.data() as UserProfile;
+    const role = isConfiguredAdmin ? 'admin' : existing.role ?? 'player';
+    if (isConfiguredAdmin && existing.role !== 'admin') {
+      await setDoc(userRef, { role: 'admin', email }, { merge: true }).catch(() => {});
+    }
     const profile: UserProfile = {
-      ...(snap.data() as UserProfile),
+      ...existing,
       uid: u.uid,
       email,
       displayName: realName,
+      role,
     };
     saveLocalUser(profile);
     return profile;
@@ -35,7 +43,8 @@ async function hydrateOrCreateProfile(u: User): Promise<UserProfile> {
 
   const publicDoc = {
     uid: u.uid,
-    role: 'player' as const,
+    email,
+    role: (isConfiguredAdmin ? 'admin' : 'player') as 'admin' | 'player',
     streak: 1,
     vibeCoins: 50,
     quizCompleted: false,
