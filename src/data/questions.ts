@@ -237,7 +237,7 @@ export function matchesOptionQuery(opt: McqOption, rawQuery: string): boolean {
   return Boolean(opt.aliases?.some((a) => a.toLowerCase().includes(q)));
 }
 
-// Complete 20-Question Onboarding Quiz
+// Complete 12-Question Onboarding Quiz
 export const MCQ_QUESTIONS: McqQuestion[] = [
   {
     key: 'language',
@@ -342,32 +342,6 @@ export const MCQ_QUESTIONS: McqQuestion[] = [
     ),
   },
   {
-    key: 'wyrSuperpower',
-    title: 'Would You Rather — Superpower',
-    subtitle: 'Pick one campus superpower:',
-    options: makeOptions(
-      [
-        'Never need sleep again', 'Speak every Indian language fluently',
-        'Know exam questions 10 mins early', 'Freeze time before deadlines',
-        "Read your roommate's mind", 'Infinite Vibe Coins in the village',
-      ],
-      '⚡'
-    ),
-  },
-  {
-    key: 'wyrFood',
-    title: 'Would You Rather — Food Edition',
-    subtitle: 'Choose your food destiny:',
-    options: makeOptions(
-      [
-        'Unlimited 2 AM Maggi forever', 'Free Biryani every Sunday',
-        'Only eat home-cooked food', 'Never crave junk food again',
-        'Free desserts after every meal', 'Only eat street food for a month',
-      ],
-      '🍜'
-    ),
-  },
-  {
     key: 'weekend',
     title: 'Ideal Weekend Plan',
     subtitle: 'Saturday morning, zero deadlines. What’s the move?',
@@ -406,83 +380,6 @@ export const MCQ_QUESTIONS: McqQuestion[] = [
         'Action / Superhero', 'Indie / Slice of Life',
       ],
       '🎬'
-    ),
-  },
-  {
-    key: 'inBag',
-    title: "What's in Your Bag?",
-    subtitle: 'Pick your #1 daily carry.',
-    options: makeOptions(
-      [
-        'Laptop + Charger', 'Earphones / Headphones', 'One crumpled notebook',
-        'Snacks & water bottle', 'Power bank', 'Sketchbook / Novel',
-        'Sunscreen & lip balm', 'Umbrella', 'Keys & ID card', 'Just a pen & vibes',
-      ],
-      '🎒'
-    ),
-  },
-  {
-    key: 'socialBattery',
-    title: 'Social Battery',
-    subtitle: 'Honest check-in:',
-    options: makeOptions(
-      [
-        '0% leave me alone', '25% only my inner circle', '50% depends on vibe',
-        '75% down for anything', '100% adopt introverts', 'Chaos Mode 2 AM energy',
-      ],
-      '🔋'
-    ),
-  },
-  {
-    key: 'sleepSchedule',
-    title: 'Sleep Schedule',
-    subtitle: 'When do you actually close your eyes?',
-    options: makeOptions(
-      [
-        'Early bird 10 PM', 'Normal human 12 AM', 'Night owl 2–3 AM',
-        'Sunrise sleeper 5 AM', 'Random nap merchant', 'What is sleep?',
-      ],
-      '🌙'
-    ),
-  },
-  {
-    key: 'hobby',
-    title: 'Main Hobby',
-    subtitle: 'What do you lose track of time doing?',
-    options: makeOptions(
-      [
-        'Coding / Tech', 'Gaming', 'Drawing / Design', 'Dance',
-        'Singing / Instruments', 'Writing / Poetry', 'Sports / Fitness',
-        'Photography / Reels', 'Reading', 'Crocheting / Crafts',
-        'Cooking / Baking', 'Arguing about movies',
-      ],
-      '🎨'
-    ),
-  },
-  {
-    key: 'campusSpot',
-    title: 'Favourite Campus Spot',
-    subtitle: 'Where can people usually find you?',
-    options: makeOptions(
-      [
-        'Canteen / Food Court', 'Library corner', 'Playground / Court',
-        'Hostel terrace', 'Tree bench / Lawn', 'Common room',
-        'Quiet classroom after hours', 'Gate / Bus stop', 'Club room', 'My own bed',
-      ],
-      '📍'
-    ),
-  },
-  {
-    key: 'textingStyle',
-    title: 'Texting Style',
-    subtitle: 'Be honest about your WhatsApp replies:',
-    options: makeOptions(
-      [
-        'Instant replier', 'Replies in 3–5 business days', 'Voice-note essayist',
-        'Pure memes & stickers', 'Short 1-word replies', 'Reads from notifications',
-        'Double-text chaos', 'Paragraph writer',
-      ],
-      '💬'
     ),
   },
   {

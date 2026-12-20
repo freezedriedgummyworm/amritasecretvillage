@@ -69,17 +69,17 @@ export interface McqAnswers {
   wyrAcademics: string;
   wyrCampus: string;
   wyrChaos: string;
-  wyrSuperpower: string;
-  wyrFood: string;
+  wyrSuperpower?: string;
+  wyrFood?: string;
   weekend: string;
   archetype: string;
   watchVibe: string;
-  inBag: string;
-  socialBattery: string;
-  sleepSchedule: string;
-  hobby: string;
-  campusSpot: string;
-  textingStyle: string;
+  inBag?: string;
+  socialBattery?: string;
+  sleepSchedule?: string;
+  hobby?: string;
+  campusSpot?: string;
+  textingStyle?: string;
   lookingFor: string;
 }
 
