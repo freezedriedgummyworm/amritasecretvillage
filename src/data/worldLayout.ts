@@ -185,11 +185,10 @@ export function buildVillageLayout(lanes: LaneDoc[], halls: HallDef[]): VillageW
 
     const plotIndices: number[] = [];
     lane.residents.forEach((r) => plotIndices.push(r.houseIndex));
-    let openAdded = 0;
-    for (let p = 0; p < Math.max(16, lane.maxHouses) && openAdded < 3; p++) {
+    const targetVisiblePlots = Math.max(6, lane.residents.length + 3);
+    for (let p = 0; p < Math.max(16, lane.maxHouses) && plotIndices.length < targetVisiblePlots; p++) {
       if (!byPlot.has(p)) {
         plotIndices.push(p);
-        openAdded++;
       }
     }
     plotIndices.sort((a, b) => a - b);
@@ -204,7 +203,7 @@ export function buildVillageLayout(lanes: LaneDoc[], halls: HallDef[]): VillageW
       const dist = zone.minR + ring * 145 + (rand() - 0.5) * 18;
       const x = Math.cos(ang) * dist * 1.15;
       const y = Math.sin(ang) * dist * 0.95;
-      const radius = resident ? 58 : 38;
+      const radius = resident ? 58 : 52;
       const idx = plotsRaw.length;
       plotsRaw.push({
         key: `${lane.id}-p${plotIdx}`,

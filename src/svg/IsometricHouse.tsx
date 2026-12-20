@@ -602,21 +602,29 @@ export function FruitHouseGroup({
   );
 }
 
-/** Cute tidy Open Plot anchored at ground-contact (0, 0) */
+/** Grey, unlit, unclaimed house anchored at ground-contact (0, 0) — stays grey until a student logs in & claims it */
 export function OpenPlotGroup({ plotNumber }: { plotNumber: number }) {
   return (
-    <g aria-label={`Open Plot ${plotNumber}`}>
-      <ellipse cx="0" cy="2" rx="26" ry="10" fill="#9BC46E" stroke="#6E9646" stroke-width="1.2" stroke-dasharray="4 3" />
-      {/* Tiny wooden Open Plot stake */}
-      <rect x="-2" y="-16" width="4" height="18" rx="1.5" fill="#7D5234" stroke="#2d2424" stroke-width="1.1" />
-      <rect x="-20" y="-27" width="40" height="14" rx="3" fill="#F8E7C8" stroke="#2d2424" stroke-width="1.3" />
-      <text x="0" y="-17.5" text-anchor="middle" font-size="5.8" font-weight="900" fill="#4B2E1E">
-        OPEN #{plotNumber}
-      </text>
-      {/* 1 cute flower tuft */}
-      <g transform="translate(15 2)">
-        <path d="M-3 2 L0 -3 L3 2" stroke="#4F8A38" stroke-width="1.4" fill="none" />
-        <circle cx="0" cy="-3.5" r="2.2" fill="#FFE169" stroke="#2d2424" stroke-width="0.7" />
+    <g aria-label={`Unclaimed House #${plotNumber}`}>
+      {/* Soft shadow + muted lawn */}
+      <ellipse cx="0" cy="4" rx="40" ry="14" fill="#2d2424" opacity="0.16" />
+      {/* Grey cel-shaded house body */}
+      <rect x="-26" y="-44" width="52" height="42" rx="8" fill="#D1D5DB" stroke="#4B5563" stroke-width="1.6" />
+      <rect x="8" y="-44" width="18" height="42" rx="4" fill="#B5BCC6" opacity="0.65" />
+      {/* Muted grey pitched roof */}
+      <polygon points="-32,-42 0,-64 32,-42" fill="#9CA3AF" stroke="#4B5563" stroke-width="1.7" stroke-linejoin="round" />
+      <polygon points="0,-64 32,-42 0,-42" fill="#7E8694" opacity="0.55" />
+      {/* Unlit grey windows */}
+      <rect x="-20" y="-33" width="10" height="10" rx="2" fill="#6B7280" stroke="#4B5563" stroke-width="1.2" />
+      <rect x="10" y="-33" width="10" height="10" rx="2" fill="#6B7280" stroke="#4B5563" stroke-width="1.2" />
+      {/* Unclaimed grey wooden door */}
+      <path d="M-6 -2 V-18 A6 6 0 0 1 6 -18 V-2 Z" fill="#6B7280" stroke="#4B5563" stroke-width="1.3" />
+      {/* Subtle pill tag */}
+      <g transform="translate(0 15)">
+        <rect x="-26" y="-7" width="52" height="13" rx="6.5" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.1" />
+        <text x="0" y="2" text-anchor="middle" font-size="6.4" font-weight="800" fill="#4B5563">
+          #{plotNumber} Empty
+        </text>
       </g>
     </g>
   );

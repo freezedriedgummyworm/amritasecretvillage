@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.local
+android/app/google-services.json
 functions/node_modules/
 functions/lib/
 android/app/build/

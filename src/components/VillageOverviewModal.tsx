@@ -206,11 +206,14 @@ export function VillageOverviewModal({
               <circle cx={POSTBOX_POS.x} cy={POSTBOX_POS.y - 26} r="9" fill="#5CF272" stroke="#2d2424" stroke-width="3" />
             </g>
 
-            {/* Miniature Fruit Houses */}
+            {/* Miniature Houses (grey if unclaimed, colourful fruit if occupied) */}
             {layout.plots.map((plot) => {
               if (!plot.resident) {
                 return (
-                  <circle key={plot.key} cx={plot.x} cy={plot.y} r="10" fill="#9BC46E" stroke="#6E9646" stroke-width="2" />
+                  <g key={plot.key} transform={`translate(${plot.x} ${plot.y})`}>
+                    <circle cx="0" cy="-8" r="17" fill="#9CA3AF" stroke="#4B5563" stroke-width="3" />
+                    <rect x="-5" y="-6" width="10" height="9" rx="1.5" fill="#6B7280" />
+                  </g>
                 );
               }
               const pal = getPalette(plot.resident.paletteId);

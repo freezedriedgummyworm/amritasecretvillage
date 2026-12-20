@@ -1,4 +1,4 @@
-import { DEFAULT_HALLS, createSeedHallEntries } from '../data/halls';
+import { DEFAULT_HALLS } from '../data/halls';
 import { COLONY_LAWS, WEEKLY_THEMES, createTodayPoll } from '../data/loops';
 import type {
   ColonyMeetingState,
@@ -13,7 +13,7 @@ import type {
   UserProfile,
 } from '../types';
 
-const STORAGE_KEY = 'asv_loops_v1';
+const STORAGE_KEY = 'asv_loops_v2';
 
 interface LoopsStore {
   halls: HallDef[];
@@ -32,74 +32,21 @@ function todayKey(): string {
 }
 
 function seedLoops(): LoopsStore {
-  const now = Date.now();
   return {
-    halls: DEFAULT_HALLS,
-    hallEntries: createSeedHallEntries(),
-    drops: [
-      {
-        id: 'drop-seed-1',
-        fromUid: 'seed-1',
-        fromFruit: 'strawberry',
-        fromPalette: 'crimson',
-        fromLabel: 'Crimson Strawberry',
-        toUid: 'me',
-        toLabel: 'You',
-        item: 'chai',
-        note: 'Welcome to the lane! Cutting chai on your porch 🍵',
-        collected: false,
-        createdAt: now - 3600000,
-      },
-      {
-        id: 'drop-seed-2',
-        fromUid: 'seed-4',
-        fromFruit: 'banana',
-        fromPalette: 'butter',
-        fromLabel: 'Butter Banana',
-        toUid: 'me',
-        toLabel: 'You',
-        item: 'vinyl',
-        note: 'Put this on while studying tonight 🎶',
-        collected: false,
-        createdAt: now - 7200000,
-      },
-    ],
+    halls: DEFAULT_HALLS.map((h) => ({ ...h, activeVisitors: [] })),
+    hallEntries: [],
+    drops: [],
     lastDropDay: null,
     poll: createTodayPoll(),
-    colonyMessages: [
-      {
-        id: 'cm-1',
-        laneId: 'lane-maggi-1',
-        senderUid: 'seed-1',
-        senderLabel: 'Crimson Strawberry',
-        fruitId: 'strawberry',
-        paletteId: 'crimson',
-        text: 'Who is awake for a 2 AM Maggi run? 🍜',
-        createdAt: now - 1800000,
-      },
-      {
-        id: 'cm-2',
-        laneId: 'lane-maggi-1',
-        senderUid: 'seed-2',
-        senderLabel: 'Melon Red Watermelon',
-        fruitId: 'watermelon',
-        paletteId: 'watermelon',
-        text: 'I voted Poha in the poll and got slapped with the IMPOSTER roof sign 💀',
-        createdAt: now - 900000,
-      },
-    ],
+    colonyMessages: [],
     meeting: {
       weeklyTheme: WEEKLY_THEMES[0],
       colonyLaw: COLONY_LAWS[1],
-      pradhanUid: 'seed-1',
+      pradhanUid: '',
       voted: false,
     },
-    turfStandings: [
-      { laneId: 'lane-maggi-1', laneName: '2 AM Maggi Lane', points: 420 },
-      { laneId: 'lane-chai-1', laneName: 'Tapri Chai Terrace', points: 365 },
-      { laneId: 'lane-biryani-1', laneName: 'Midnight Biryani Gully', points: 310 },
-    ],
-    lettersCount: 104, // Triggers the 100-letters sticker bomb on the Giant Postbox!
+    turfStandings: [],
+    lettersCount: 0,
   };
 }
 

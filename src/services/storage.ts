@@ -1,10 +1,11 @@
 import type { AvatarClaim, LaneDoc, UserProfile } from '../types';
 import { createSeedLanes } from '../data/questions';
 
+// v2 keys start 100% clean (0 fake villagers, 0 fake claims)
 const KEYS = {
-  user: 'asv_user_v1',
-  claims: 'asv_claims_v1',
-  lanes: 'asv_lanes_v1',
+  user: 'asv_user_v2',
+  claims: 'asv_claims_v2',
+  lanes: 'asv_lanes_v2',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -26,38 +27,7 @@ function writeJson<T>(key: string, value: T): void {
 }
 
 export function seedDemoClaims(): Record<string, AvatarClaim> {
-  const seed: Array<[string, string, string]> = [
-    ['mango', 'classic', '2 AM Maggi Lane'],
-    ['mango', 'midnight', 'Sunrise Poha Street'],
-    ['strawberry', 'crimson', '2 AM Maggi Lane'],
-    ['watermelon', 'watermelon', '2 AM Maggi Lane'],
-    ['blueberry', 'electric-blue', '2 AM Maggi Lane'],
-    ['banana', 'butter', '2 AM Maggi Lane'],
-    ['peach', 'peach-blush', 'Tapri Chai Terrace'],
-    ['kiwi', 'emerald', 'Tapri Chai Terrace'],
-    ['orange', 'sunset-orange', 'Tapri Chai Terrace'],
-    ['pineapple', 'sunflower', 'Midnight Biryani Gully'],
-    ['avocado', 'matcha', 'Midnight Biryani Gully'],
-    ['cherry', 'ruby', 'Midnight Biryani Gully'],
-    ['dragonfruit', 'neon-pink', 'Parotta & Curry Corner'],
-    ['lychee', 'rose', 'Sunrise Poha Street'],
-    ['grapes', 'violet', 'Bread Omelette Square'],
-  ];
-
-  const claims: Record<string, AvatarClaim> = {};
-  seed.forEach(([fruitId, paletteId, laneName], idx) => {
-    const comboId = `${fruitId}_${paletteId}`;
-    claims[comboId] = {
-      comboId,
-      fruitId: fruitId as AvatarClaim['fruitId'],
-      paletteId,
-      displayName: `${paletteId} ${fruitId}`,
-      uid: `seed-${idx + 1}`,
-      laneName,
-      claimedAt: Date.now() - 86400000 * (idx + 1),
-    };
-  });
-  return claims;
+  return {};
 }
 
 export function loadLocalUser(): UserProfile | null {
@@ -77,11 +47,7 @@ export function clearLocalUser(): void {
 }
 
 export function loadLocalClaims(): Record<string, AvatarClaim> {
-  const existing = readJson<Record<string, AvatarClaim> | null>(KEYS.claims, null);
-  if (existing && Object.keys(existing).length > 0) return existing;
-  const seeded = seedDemoClaims();
-  writeJson(KEYS.claims, seeded);
-  return seeded;
+  return readJson<Record<string, AvatarClaim>>(KEYS.claims, {});
 }
 
 export function saveLocalClaims(claims: Record<string, AvatarClaim>): void {
@@ -91,9 +57,9 @@ export function saveLocalClaims(claims: Record<string, AvatarClaim>): void {
 export function loadLocalLanes(): LaneDoc[] {
   const existing = readJson<LaneDoc[] | null>(KEYS.lanes, null);
   if (existing && existing.length > 0) return existing;
-  const seeded = createSeedLanes();
-  writeJson(KEYS.lanes, seeded);
-  return seeded;
+  const clean = createSeedLanes();
+  writeJson(KEYS.lanes, clean);
+  return clean;
 }
 
 export function saveLocalLanes(lanes: LaneDoc[]): void {
