@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { BottomSheet, ScreenHeader, Tabs } from '../components/Ui';
+import { AdminPollManager } from '../components/AdminPollManager';
 import { AdminBadge, CategoryTag, SenderChip } from '../components/AdminBits';
 import { AdminAvatar } from '../svg/AdminAvatar';
 import { FruitAvatar } from '../svg/FruitAvatar';
@@ -26,7 +27,7 @@ import type {
   NoticeboardPost,
 } from '../types';
 
-type Tab = 'inbox' | 'notice' | 'cork';
+type Tab = 'inbox' | 'notice' | 'cork' | 'polls';
 type Filter = 'all' | 'unread' | AdminCategory;
 type ComposerKind = 'reply' | 'pin' | 'notice';
 
@@ -221,6 +222,7 @@ export function AdminInboxScreen({ adminProfile, unreadCount, onClose, onNotify 
           { id: 'inbox', label: 'Inbox', badge: unreadCount },
           { id: 'notice', label: 'Noticeboard' },
           { id: 'cork', label: 'Corkboard' },
+          { id: 'polls', label: 'Polls' },
         ]}
       />
 
@@ -392,6 +394,13 @@ export function AdminInboxScreen({ adminProfile, unreadCount, onClose, onNotify 
               <p class="mt-1.5 text-[12.5px] font-semibold text-bark">↳ {p.reply}</p>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ---------- POLLS (admin) ---------- */}
+      {tab === 'polls' && (
+        <div class="scroll-y mt-3 flex-1 px-4 pb-6">
+          <AdminPollManager adminUid={adminProfile.uid} onNotify={onNotify} />
         </div>
       )}
 

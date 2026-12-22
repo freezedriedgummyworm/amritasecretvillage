@@ -4,6 +4,7 @@ import {
   getArtistOptionsForGenre,
   getOptionLabel,
   matchesOptionQuery,
+  normalizeAnswer,
 } from '../data/questions';
 import { FruitAvatar } from '../svg/FruitAvatar';
 import { IconBack } from '../svg/VillageIcons';
@@ -35,7 +36,7 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
     return rawOptions.filter((opt) => matchesOptionQuery(opt, searchQuery));
   }, [rawOptions, current.searchable, searchQuery]);
 
-  const selectedValue = answers[current.key];
+  const selectedValues = normalizeAnswer(answers[current.key]);
   const isLast = stepIndex === MCQ_QUESTIONS.length - 1;
   const pct = Math.round(((stepIndex + 1) / MCQ_QUESTIONS.length) * 100);
 
@@ -44,15 +45,18 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
     sound.select();
     hapticTap();
     setAnswers((prev) => {
-      if (current.key === 'language' && prev.language !== val) {
-        return { ...prev, language: val, artist: undefined };
+      const curr = normalizeAnswer(prev[current.key]);
+      const exists = curr.includes(val);
+      const next = exists ? curr.filter((x) => x !== val) : [...curr, val];
+      if (current.key === 'language') {
+        return { ...prev, language: next };
       }
-      return { ...prev, [current.key]: val };
+      return { ...prev, [current.key]: next };
     });
   };
 
   const handleNext = () => {
-    if (!selectedValue) return;
+    if (selectedValues.length === 0) return;
     sound.unlock();
     if (isLast) {
       sound.claimFanfare();
@@ -74,9 +78,10 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
     setStepIndex((i) => i - 1);
   };
 
+  const langList = normalizeAnswer(answers.language);
   const subtitle =
-    isArtistStep && !browseAllArtists && answers.language
-      ? `Top ${getOptionLabel('language', answers.language)} artists — or tap Browse All.`
+    isArtistStep && !browseAllArtists && langList.length > 0
+      ? `Top ${getOptionLabel('language', langList[0])} artists — or tap Browse All.`
       : current.subtitle;
 
   return (
@@ -119,6 +124,9 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
       <div class="mt-2.5 px-5 text-center">
         <h2 class="text-[19px] font-extrabold leading-tight text-bark">{current.title}</h2>
         <p class="mt-0.5 text-[12px] text-bark-soft">{subtitle}</p>
+        <p class="mt-1 inline-block rounded-full bg-[#F5E8CE] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#A56F26]">
+          Select 1 or more ({selectedValues.length} picked)
+        </p>
       </div>
 
       {/* Optional Search + Browse All Artists toggle (Q2 Artist & Q3 Favourite Food) */}
@@ -163,20 +171,25 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
         ) : (
           <div class="grid grid-cols-2 gap-2">
             {filteredOptions.map((opt) => {
-              const active = selectedValue === opt.value;
+              const active = selectedValues.includes(opt.value);
               return (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => handlePick(opt.value)}
-                  class={`flex items-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-left text-[12px] font-bold transition-all active:scale-[0.97] ${
+                  class={`relative flex items-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-left text-[12px] font-bold transition-all active:scale-[0.97] ${
                     active
                       ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark shadow-sm'
                       : 'border-[#EDE1CC] bg-white text-bark-soft shadow-card'
                   }`}
                 >
                   <span class="shrink-0 text-[15px] leading-none">{opt.emoji}</span>
-                  <span class="leading-tight">{opt.label}</span>
+                  <span class="flex-1 leading-tight">{opt.label}</span>
+                  {active && (
+                    <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#C99B3B] text-[9px] font-black text-white">
+                      ✓
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -189,7 +202,7 @@ export function McqScreen({ fruitId, paletteId, avatarLabel, onComplete }: McqSc
         <button
           type="button"
           onClick={handleNext}
-          disabled={!selectedValue}
+          disabled={selectedValues.length === 0}
           class="btn-golden w-full rounded-2xl px-6 py-3.5 text-[15.5px] font-extrabold text-white disabled:opacity-45"
         >
           {isLast ? 'Reveal My Colony & Neighbours →' : 'Next Question →'}

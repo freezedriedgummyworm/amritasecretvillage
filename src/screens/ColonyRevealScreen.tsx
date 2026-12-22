@@ -70,7 +70,7 @@ export function ColonyRevealScreen({
           </div>
 
           <p class="mt-4 text-[11.5px] text-bark-soft">
-            Neighbours stay mysterious (fruit + 3 vibe tags) until you hit a 10-day streak. DA ADMIN is always open!
+            Two players must interact 5 days in a row to chat with each other. admin is always open!
           </p>
         </div>
       </div>

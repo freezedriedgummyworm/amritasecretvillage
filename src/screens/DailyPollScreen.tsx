@@ -1,74 +1,179 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Tabs } from '../components/Ui';
-import { COLONY_LAWS, WEEKLY_THEMES } from '../data/loops';
+import { AdminPollManager } from '../components/AdminPollManager';
+import { ColonyMeetingPanel } from './ColonyMeetingPanel';
 import {
-  getLoopsState,
-  submitDailyPoll,
-  subscribeLoops,
-  voteColonyMeeting,
-} from '../services/villageLoops';
+  castVote,
+  isPollOpen,
+  subscribePolls,
+  subscribeVotes,
+  tallyVotes,
+} from '../services/polls';
 import { sound } from '../audio/soundEngine';
 import { hapticSuccess, hapticTap } from '../utils/haptics';
-import type { LaneDoc, UserProfile } from '../types';
+import type { LaneDoc, PollDoc, PollVote, UserProfile } from '../types';
 
 interface DailyPollScreenProps {
   user: UserProfile;
   lane: LaneDoc;
-  onImposterResult: (isImposter: boolean) => void;
+  isAdmin: boolean;
   onStartVibeShift: () => void;
   onPradhanElected: (uid: string) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
+function RealPollCard({
+  poll,
+  uid,
+  onNotify,
+}: {
+  poll: PollDoc;
+  uid: string;
+  onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
+}) {
+  const [votes, setVotes] = useState<PollVote[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [voting, setVoting] = useState(false);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    return subscribeVotes(
+      poll.id,
+      (list) => {
+        setVotes(list);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
+    );
+  }, [poll.id]);
+
+  const open = isPollOpen(poll);
+  const myVote = votes.find((v) => v.uid === uid)?.optionIndex;
+  const tally = tallyVotes(poll.options.length, votes);
+
+  const handleVote = async (optionIndex: number) => {
+    if (!open || voting) return;
+    sound.select();
+    hapticTap();
+    setVoting(true);
+    try {
+      await castVote(poll.id, uid, optionIndex);
+      sound.claimFanfare();
+      hapticSuccess();
+      onNotify(myVote !== undefined ? 'Vote updated!' : 'Vote recorded!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not cast vote.', 'error');
+    } finally {
+      setVoting(false);
+    }
+  };
+
+  return (
+    <div class="rounded-2xl border border-[#E6DBC6] bg-white p-3.5 shadow-card">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span
+            class={`inline-block rounded-full px-2 py-0.5 text-[9.5px] font-black ${
+              open ? 'bg-[#E5F6DF] text-[#2B6E3B]' : 'bg-[#EFE5D2] text-bark-soft'
+            }`}
+          >
+            {open ? 'LIVE POLL' : 'CLOSED'}
+          </span>
+          <p class="mt-1 text-[14.5px] font-extrabold text-bark">{poll.question}</p>
+        </div>
+        <span class="shrink-0 text-[11px] font-bold text-bark-soft">
+          {tally.total === 0 ? 'No votes yet' : `${tally.total} vote${tally.total === 1 ? '' : 's'}`}
+        </span>
+      </div>
+      {open && myVote === undefined && (
+        <p class="mt-1.5 rounded-lg bg-[#FFF4D6] px-2.5 py-1 text-[11px] font-extrabold text-[#9A6708]">
+          📊 answer this new poll
+        </p>
+      )}
+
+      {loading ? (
+        <div class="mt-3 h-20 animate-pulse rounded-xl bg-[#F4EAD6]" />
+      ) : error ? (
+        <p class="mt-2 text-[11.5px] font-bold text-[#A53127]">Could not load votes: {error}</p>
+      ) : (
+        <div class="mt-2.5 space-y-2">
+          {poll.options.map((label, idx) => {
+            const picked = myVote === idx;
+            const count = tally.counts[idx] ?? 0;
+            const pct = tally.percents[idx] ?? 0;
+            return (
+              <button
+                key={`${poll.id}-${idx}`}
+                type="button"
+                disabled={!open || voting}
+                onClick={() => handleVote(idx)}
+                class={`relative w-full overflow-hidden rounded-xl border-2 px-3 py-2 text-left transition-all ${
+                  picked
+                    ? 'border-[#C99B3B] bg-[#FFF8E4]'
+                    : 'border-[#EDE1CC] bg-[#FFFDF9] hover:border-[#D9C7A3]'
+                } disabled:cursor-default`}
+              >
+                <div
+                  class="pointer-events-none absolute inset-y-0 left-0 bg-[#FFE49A]/55 transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+                <div class="relative flex items-center justify-between gap-2 text-[12.5px] font-extrabold text-bark">
+                  <span>
+                    {picked ? '✓ ' : ''}
+                    {label}
+                  </span>
+                  <span class="shrink-0 text-[11px] font-black text-bark-soft">
+                    {count} {count === 1 ? 'vote' : 'votes'} ({pct}%)
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DailyPollScreen({
   user,
   lane,
-  onImposterResult,
+  isAdmin,
   onStartVibeShift,
   onPradhanElected,
   onNotify,
 }: DailyPollScreenProps) {
   const [sub, setSub] = useState<'poll' | 'meeting' | 'shift'>('poll');
-  const [, setTick] = useState(0);
-  const [picks, setPicks] = useState<Array<number | null>>([null, null, null]);
+  const [polls, setPolls] = useState<PollDoc[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
-  const state = getLoopsState();
-  const [theme, setTheme] = useState(state.meeting.weeklyTheme);
-  const [law, setLaw] = useState(state.meeting.colonyLaw);
-  const [pradhan, setPradhan] = useState(state.meeting.pradhanUid);
-
-  useEffect(() => subscribeLoops(() => setTick((t) => t + 1)), []);
-
-  const poll = state.poll;
-  const voted = Boolean(poll.userVotes);
-
-  const handleSubmitPoll = () => {
-    if (picks.some((p) => p === null)) return;
-    const res = submitDailyPoll(user.uid, picks as number[]);
-    sound.claimFanfare();
-    hapticSuccess();
-    onImposterResult(res.isImposter);
-    onNotify(
-      res.isImposter
-        ? '😈 Lone contrarian! You got the 24h IMPOSTER roof tag!'
-        : 'Votes locked in! +10 Vibe Coins 🎉',
-      'success'
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    return subscribePolls(
+      (list) => {
+        setPolls(list);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      }
     );
-  };
-
-  const handleVoteMeeting = () => {
-    voteColonyMeeting(theme, law, pradhan);
-    onPradhanElected(pradhan);
-    sound.claimFanfare();
-    hapticSuccess();
-    onNotify('Colony Meeting vote counted! Pradhan crown updated 👑', 'success');
-  };
+  }, [retryTick]);
 
   return (
     <div class="flex h-full flex-col bg-cream">
       <div class="px-4 pb-2 pt-3">
-        <h2 class="text-[17px] font-extrabold text-bark">📊 Village Polls & Meetings</h2>
-        <p class="text-[11px] font-semibold text-bark-soft">Under 2 mins/day • zero burden</p>
+        <h2 class="text-[17px] font-extrabold text-bark">📊 Village Polls &amp; Meetings</h2>
+        <p class="text-[11px] font-semibold text-bark-soft">Live campus votes • 100% real tallies</p>
       </div>
 
       <Tabs<'poll' | 'meeting' | 'shift'>
@@ -78,186 +183,59 @@ export function DailyPollScreen({
           setSub(t);
         }}
         tabs={[
-          { id: 'poll', label: '9 PM Poll' },
+          { id: 'poll', label: 'Village Polls' },
           { id: 'meeting', label: 'Colony Meeting' },
           { id: 'shift', label: 'Vibe Shift' },
         ]}
       />
 
       <div class="scroll-y mt-3 flex-1 space-y-3 px-4 pb-6">
-        {/* ---------- 9 PM Daily Village Poll ---------- */}
         {sub === 'poll' && (
           <>
-            {poll.questions.map((q, idx) => {
-              const colTotal = Math.max(1, q.colonyVotesA + q.colonyVotesB);
-              const allTotal = Math.max(1, q.collegeVotesA + q.collegeVotesB);
-              const colPctA = Math.round((q.colonyVotesA / colTotal) * 100);
-              const allPctA = Math.round((q.collegeVotesA / allTotal) * 100);
-              const chosen = voted ? poll.userVotes![idx] : picks[idx];
-
-              return (
-                <div key={q.id} class="rounded-2xl border border-[#E6DBC6] bg-white p-3.5 shadow-card">
-                  <p class="text-[10.5px] font-black uppercase tracking-wider text-[#A56F26]">
-                    Question {idx + 1} of 3
-                  </p>
-                  <p class="mt-0.5 text-[14px] font-extrabold text-bark">{q.prompt}</p>
-
-                  <div class="mt-2.5 grid grid-cols-2 gap-2">
-                    {[q.optionA, q.optionB].map((label, optIdx) => {
-                      const active = chosen === optIdx;
-                      return (
-                        <button
-                          key={label}
-                          type="button"
-                          disabled={voted}
-                          onClick={() => {
-                            sound.select();
-                            hapticTap();
-                            setPicks((prev) => prev.map((v, i) => (i === idx ? optIdx : v)));
-                          }}
-                          class={`rounded-xl border-2 px-3 py-2.5 text-[12px] font-extrabold transition-all ${
-                            active
-                              ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark'
-                              : 'border-[#EDE1CC] bg-[#FFFDF9] text-bark-soft'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {voted && (
-                    <div class="mt-3 space-y-1.5 border-t border-[#F0E6D6] pt-2.5 text-[10.5px]">
-                      <div>
-                        <div class="flex justify-between font-bold text-bark">
-                          <span>Your Colony ({lane.name})</span>
-                          <span>
-                            {colPctA}% / {100 - colPctA}%
-                          </span>
-                        </div>
-                        <div class="mt-1 flex h-2 overflow-hidden rounded-full bg-[#EFE5D2]">
-                          <div class="bg-golden" style={{ width: `${colPctA}%` }} />
-                          <div class="bg-hot-pink" style={{ width: `${100 - colPctA}%` }} />
-                        </div>
-                      </div>
-                      <div>
-                        <div class="flex justify-between font-bold text-bark-soft">
-                          <span>Whole College</span>
-                          <span>
-                            {allPctA}% / {100 - allPctA}%
-                          </span>
-                        </div>
-                        <div class="mt-1 flex h-2 overflow-hidden rounded-full bg-[#EFE5D2]">
-                          <div class="bg-[#5BA4E6]" style={{ width: `${allPctA}%` }} />
-                          <div class="bg-[#A37CE6]" style={{ width: `${100 - allPctA}%` }} />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {!voted ? (
-              <button
-                type="button"
-                disabled={picks.some((p) => p === null)}
-                onClick={handleSubmitPoll}
-                class="btn-golden w-full rounded-2xl py-3.5 text-[15px] font-extrabold text-white disabled:opacity-45"
-              >
-                Cast 9 PM Village Votes →
-              </button>
-            ) : (
-              <div class="rounded-2xl border border-[#DCE8C8] bg-[#F3F8EA] p-3 text-center text-[12px] font-bold text-[#496935]">
-                {poll.imposterUid === user.uid
-                  ? '😈 You voted against your whole lane — check your roof on the Map for the IMPOSTER tag!'
-                  : '✓ You voted in today’s 9 PM Poll! Come back tomorrow at 9 PM.'}
+            {loading ? (
+              <div class="space-y-2.5">
+                <div class="h-32 animate-pulse rounded-2xl bg-[#EFE3CB]" />
+                <div class="h-32 animate-pulse rounded-2xl bg-[#EFE3CB]" />
               </div>
+            ) : error ? (
+              <div class="rounded-2xl border border-[#E0B4A8] bg-[#FFF1EC] p-4 text-center">
+                <p class="text-[12px] font-extrabold text-[#A53127]">Could not load polls: {error}</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((t) => t + 1)}
+                  class="mt-2 rounded-full bg-[#FFD23F] px-4 py-1 text-[11px] font-black text-bark"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : polls.length === 0 ? (
+              <div class="parchment-note rounded-2xl p-4 text-center">
+                <p class="text-[14px] font-extrabold text-bark">No polls yet</p>
+                <p class="mt-1 text-[12px] text-bark-soft">
+                  {isAdmin
+                    ? 'Create the first live poll below!'
+                    : 'Check back soon — admin will post a new village poll!'}
+                </p>
+              </div>
+            ) : (
+              polls.map((p) => (
+                <RealPollCard key={p.id} poll={p} uid={user.uid} onNotify={onNotify} />
+              ))
             )}
+
+            {isAdmin && <AdminPollManager adminUid={user.uid} onNotify={onNotify} />}
           </>
         )}
 
-        {/* ---------- 5-Minute Weekly Colony Meeting ---------- */}
         {sub === 'meeting' && (
-          <div class="space-y-3">
-            <div class="parchment-note rounded-2xl p-3.5">
-              <p class="text-[10.5px] font-black uppercase tracking-wider text-[#A56F26]">
-                Sunday 10 PM • 5-Min Colony Meeting
-              </p>
-              <p class="mt-0.5 text-[15px] font-extrabold text-bark">{lane.name} Weekly Vote</p>
-              <p class="text-[11.5px] text-bark-soft">
-                Pick this week&apos;s lane colour theme, goofy Colony Law, and weekly Colony Pradhan!
-              </p>
-            </div>
-
-            <div class="rounded-2xl border border-[#E6DBC6] bg-white p-3 shadow-card">
-              <p class="text-[12px] font-extrabold text-bark">1. Weekly Colour Theme</p>
-              <div class="mt-2 grid grid-cols-2 gap-2">
-                {WEEKLY_THEMES.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTheme(t)}
-                    class={`rounded-xl border-2 px-2.5 py-2 text-[12px] font-bold ${
-                      theme === t ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark' : 'border-[#EDE1CC] text-bark-soft'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div class="rounded-2xl border border-[#E6DBC6] bg-white p-3 shadow-card">
-              <p class="text-[12px] font-extrabold text-bark">2. Goofy Colony Law</p>
-              <div class="mt-2 space-y-1.5">
-                {COLONY_LAWS.map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() => setLaw(l)}
-                    class={`w-full rounded-xl border-2 px-3 py-2 text-left text-[11.5px] font-bold ${
-                      law === l ? 'border-[#C99B3B] bg-[#FDF1D1] text-bark' : 'border-[#EDE1CC] text-bark-soft'
-                    }`}
-                  >
-                    “{l}”
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div class="rounded-2xl border border-[#E6DBC6] bg-white p-3 shadow-card">
-              <p class="text-[12px] font-extrabold text-bark">3. Weekly Colony Pradhan 👑</p>
-              <div class="mt-2 flex flex-wrap gap-1.5">
-                {lane.residents.map((r) => (
-                  <button
-                    key={r.uid}
-                    type="button"
-                    onClick={() => setPradhan(r.uid)}
-                    class={`rounded-full border-2 px-3 py-1.5 text-[11.5px] font-extrabold ${
-                      pradhan === r.uid
-                        ? 'border-[#C99B3B] bg-[#FFE17D] text-bark'
-                        : 'border-[#EDE1CC] bg-white text-bark-soft'
-                    }`}
-                  >
-                    {r.uid === user.uid ? 'Me!' : r.displayName}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleVoteMeeting}
-              class="btn-coral w-full rounded-2xl py-3 text-[14.5px] font-extrabold text-white"
-            >
-              {state.meeting.voted ? 'Update Meeting Vote ✓' : 'Submit Colony Meeting Vote'}
-            </button>
-          </div>
+          <ColonyMeetingPanel
+            user={user}
+            lane={lane}
+            onPradhanElected={onPradhanElected}
+            onNotify={onNotify}
+          />
         )}
 
-        {/* ---------- Bi-Weekly Vibe Shift ---------- */}
         {sub === 'shift' && (
           <div class="parchment-note rounded-2xl p-4 text-center">
             <p class="text-[11px] font-black uppercase tracking-wider text-[#A56F26]">
@@ -277,7 +255,7 @@ export function DailyPollScreen({
                 }}
                 class="btn-golden w-full rounded-2xl py-3 text-[14px] font-extrabold text-white"
               >
-                🔄 Retake Vibe Quiz & Explore Lanes
+                🔄 Retake Vibe Quiz &amp; Explore Lanes
               </button>
               <button
                 type="button"

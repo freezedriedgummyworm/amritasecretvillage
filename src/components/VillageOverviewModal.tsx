@@ -1,6 +1,11 @@
-import { useId, useMemo, useState } from 'preact/hooks';
+import { useId, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  ACADEMIC_BLOCK_POS,
   ADMIN_POS,
+  DOSA_IDLY_POS,
+  FIGHTING_RINK_POS,
+  GAMES_POS,
+  POND_POS,
   POSTBOX_POS,
   VILLAGE_SQUARE,
   buildVillageLayout,
@@ -43,6 +48,76 @@ export function VillageOverviewModal({
 }: VillageOverviewModalProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [search, setSearch] = useState('');
+  const [ovCam, setOvCam] = useState({ scale: 1, x: 0, y: 0 });
+  const ovBoxRef = useRef<HTMLDivElement>(null);
+  const ovPointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const ovPinch = useRef<{ dist: number; scale: number } | null>(null);
+  const ovLastDrag = useRef<{ x: number; y: number } | null>(null);
+  const ovWasDrag = useRef(false);
+
+  const clampOvCam = (scale: number, x: number, y: number) => {
+    const s = Math.min(4.5, Math.max(1, scale));
+    const rect = ovBoxRef.current?.getBoundingClientRect();
+    const w = rect?.width ?? 360;
+    const h = rect?.height ?? 360;
+    const maxOffsetX = ((s - 1) * w) / 2;
+    const maxOffsetY = ((s - 1) * h) / 2;
+    return {
+      scale: s,
+      x: Math.min(maxOffsetX, Math.max(-maxOffsetX, x)),
+      y: Math.min(maxOffsetY, Math.max(-maxOffsetY, y)),
+    };
+  };
+
+  const onOvPointerDown = (e: PointerEvent) => {
+    ovPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ovPointers.current.size === 1) {
+      ovLastDrag.current = { x: e.clientX, y: e.clientY };
+      ovWasDrag.current = false;
+    } else if (ovPointers.current.size === 2) {
+      ovWasDrag.current = true;
+      ovLastDrag.current = null;
+      const pts = Array.from(ovPointers.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      ovPinch.current = { dist: Math.max(16, dist), scale: ovCam.scale };
+    }
+  };
+
+  const onOvPointerMove = (e: PointerEvent) => {
+    if (!ovPointers.current.has(e.pointerId)) return;
+    ovPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ovPointers.current.size === 2 && ovPinch.current) {
+      const pts = Array.from(ovPointers.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const nextScale = ovPinch.current.scale * (dist / ovPinch.current.dist);
+      setOvCam((c) => clampOvCam(nextScale, c.x, c.y));
+      return;
+    }
+    if (ovPointers.current.size === 1 && ovLastDrag.current) {
+      const dx = e.clientX - ovLastDrag.current.x;
+      const dy = e.clientY - ovLastDrag.current.y;
+      if (Math.hypot(dx, dy) > 4) ovWasDrag.current = true;
+      ovLastDrag.current = { x: e.clientX, y: e.clientY };
+      setOvCam((c) => clampOvCam(c.scale, c.x + dx, c.y + dy));
+    }
+  };
+
+  const onOvPointerUp = (e: PointerEvent) => {
+    ovPointers.current.delete(e.pointerId);
+    if (ovPointers.current.size < 2) ovPinch.current = null;
+    if (ovPointers.current.size === 1) {
+      const only = Array.from(ovPointers.current.values())[0];
+      ovLastDrag.current = { x: only.x, y: only.y };
+    } else {
+      ovLastDrag.current = null;
+    }
+  };
+
+  const onOvWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const factor = Math.exp(-Math.max(-80, Math.min(80, e.deltaY)) * 0.0025);
+    setOvCam((c) => clampOvCam(c.scale * factor, c.x, c.y));
+  };
   const layout = useMemo(() => buildVillageLayout(lanes, halls), [lanes, halls]);
   const b = layout.bounds;
 
@@ -69,6 +144,7 @@ export function VillageOverviewModal({
   const toPctY = (wy: number) => `${((wy - b.minY) / b.height) * 100}%`;
 
   const go = (x: number, y: number, scale: number, label: string) => {
+    if (ovWasDrag.current) return;
     sound.unlock();
     sound.pop();
     hapticMedium();
@@ -80,6 +156,16 @@ export function VillageOverviewModal({
     const q = search.trim().toLowerCase();
     if (!q) return [];
     const results: Array<{ id: string; label: string; kind: string; x: number; y: number; scale: number }> = [];
+    if ('games corner'.includes(q) || 'arcade'.includes(q) || 'mini games'.includes(q)) {
+      results.push({
+        id: 'games-corner',
+        label: 'Games Corner',
+        kind: 'Arcade',
+        x: GAMES_POS.x,
+        y: GAMES_POS.y,
+        scale: 1.35,
+      });
+    }
     friendPins.forEach((fp) => {
       if (fp.label.toLowerCase().includes(q) || fp.laneName.toLowerCase().includes(q)) {
         results.push({ id: `f-${fp.uid}`, label: fp.label, kind: 'Friend', x: fp.x, y: fp.y, scale: 1.35 });
@@ -157,19 +243,32 @@ export function VillageOverviewModal({
           <span class="h-2.5 w-2.5 rounded-full bg-[#49B6FF]" /> Friends ({friendPins.length})
         </span>
         <span class="flex items-center gap-1">
-          <span class="h-2.5 w-2.5 rounded-full bg-[#FFD23F]" /> DA ADMIN
+          <span class="h-2.5 w-2.5 rounded-full bg-[#FFD23F]" /> admin
         </span>
         <span class="flex items-center gap-1">
           <span class="h-2.5 w-2.5 rounded-full bg-[#FF4DA6]" /> Postbox
         </span>
       </div>
 
-      {/* Full-Bleed Countryside Overview Map (Synced 1:1 with worldLayout) */}
+      {/* Full-Bleed Countryside Overview Map (Zoomable & Pannable) */}
       <div class="flex flex-1 items-center justify-center px-3 py-1">
         <div
+          ref={ovBoxRef}
+          onPointerDown={onOvPointerDown}
+          onPointerMove={onOvPointerMove}
+          onPointerUp={onOvPointerUp}
+          onPointerCancel={onOvPointerUp}
+          onWheel={onOvWheel}
           class="relative w-full overflow-hidden rounded-3xl border-[3px] border-[#D8BE8C] bg-[#8DB567] shadow-2xl"
-          style={{ aspectRatio: `${b.width} / ${b.height}`, maxHeight: '100%' }}
+          style={{ aspectRatio: `${b.width} / ${b.height}`, maxHeight: '100%', touchAction: 'none' }}
         >
+          <div
+            class="relative h-full w-full"
+            style={{
+              transform: `translate(${ovCam.x}px, ${ovCam.y}px) scale(${ovCam.scale})`,
+              transformOrigin: 'center center',
+            }}
+          >
           <svg viewBox={`${b.minX} ${b.minY} ${b.width} ${b.height}`} class="h-full w-full">
             <defs>
               <radialGradient id={meadowId} cx="48%" cy="46%" r="65%">
@@ -183,18 +282,22 @@ export function VillageOverviewModal({
               </linearGradient>
             </defs>
 
-            {/* Full-bleed lush countryside meadow (no floating island) */}
+            {/* Full-bleed lush countryside meadow */}
             <rect x={b.minX} y={b.minY} width={b.width} height={b.height} fill={`url(#${meadowId})`} />
-            <ellipse cx="420" cy="20" rx="340" ry="300" fill="#DFD3BC" stroke="#B8A382" stroke-width="6" opacity="0.78" />
+            <ellipse cx="0" cy="520" rx="480" ry="420" fill="#DFD3BC" stroke="#B8A382" stroke-width="6" opacity="0.65" />
 
-            {/* Northern Diagonal Stream */}
-            <path d={layout.streamPath} fill="none" stroke="#2d2424" stroke-width="40" stroke-linecap="round" />
-            <path d={layout.streamPath} fill="none" stroke={`url(#${streamId})`} stroke-width="34" stroke-linecap="round" />
+            {/* Top Bird Pond */}
+            <ellipse cx={POND_POS.x} cy={POND_POS.y} rx="300" ry="105" fill="#7AD0EE" stroke="#2d2424" stroke-width="8" />
 
-            {/* Curved Bezier Roads */}
+            {/* Cobblestone Roads */}
             {layout.roadPaths.map((d, i) => (
               <path key={i} d={d} fill="none" stroke="#E8DAC0" stroke-width="26" stroke-linecap="round" />
             ))}
+
+            {/* Good Food, Online Arena & Academic Block */}
+            <circle cx={DOSA_IDLY_POS.x} cy={DOSA_IDLY_POS.y} r="130" fill="#E0633C" stroke="#2d2424" stroke-width="8" />
+            <circle cx={FIGHTING_RINK_POS.x} cy={FIGHTING_RINK_POS.y} r="130" fill="#EC1E79" stroke="#2d2424" stroke-width="8" />
+            <rect x={ACADEMIC_BLOCK_POS.x - 240} y={ACADEMIC_BLOCK_POS.y - 110} width="480" height="220" rx="28" fill="#B5522C" stroke="#2d2424" stroke-width="10" />
 
             {/* Village Square at (0, 0) */}
             <g
@@ -275,10 +378,25 @@ export function VillageOverviewModal({
 
           {/* LIVE AVATAR PINS OVERLAID AT EXACT WORLD COORDINATES */}
 
-          {/* DA ADMIN Pin */}
+          {/* Games Corner Pin */}
           <button
             type="button"
-            onClick={() => go(ADMIN_POS.x, ADMIN_POS.y, 1.25, 'DA ADMIN')}
+            onClick={() => go(GAMES_POS.x, GAMES_POS.y, 1.35, 'Games Corner')}
+            style={{ left: toPctX(GAMES_POS.x), top: toPctY(GAMES_POS.y) }}
+            class="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center active:scale-90"
+          >
+            <div class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#2d2424] bg-[#8A5BD6] text-[14px] shadow">
+              🎮
+            </div>
+            <span class="-mt-1 rounded-full bg-[#2d2424] px-1.5 py-[1px] text-[8px] font-black text-[#FFE8A3] shadow">
+              Games
+            </span>
+          </button>
+
+          {/* admin Pin */}
+          <button
+            type="button"
+            onClick={() => go(ADMIN_POS.x, ADMIN_POS.y, 1.25, 'admin')}
             style={{ left: toPctX(ADMIN_POS.x), top: toPctY(ADMIN_POS.y) }}
             class="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center active:scale-90"
           >
@@ -286,7 +404,7 @@ export function VillageOverviewModal({
               <AdminAvatar fruitId={adminProfile.fruitId} paletteId={adminProfile.paletteId} size={24} />
             </div>
             <span class="-mt-1 rounded-full bg-[#3A1F0D] px-1.5 py-[1px] text-[8px] font-black text-[#FFD76A] shadow">
-              DA ADMIN
+              admin
             </span>
           </button>
 
@@ -330,6 +448,46 @@ export function VillageOverviewModal({
               </span>
             </button>
           )}
+          </div>
+
+          {/* Big Map Zoom Controls (+ / - / Reset) */}
+          <div class="absolute bottom-3 right-3 z-40 flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                setOvCam((c) => clampOvCam(c.scale * 1.35, c.x, c.y));
+              }}
+              class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#2d2424] bg-[#FDF6E3] text-[15px] font-black text-bark shadow active:scale-90"
+              aria-label="Zoom in overview map"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                setOvCam((c) => clampOvCam(c.scale / 1.35, c.x, c.y));
+              }}
+              class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#2d2424] bg-[#FDF6E3] text-[15px] font-black text-bark shadow active:scale-90"
+              aria-label="Zoom out overview map"
+            >
+              −
+            </button>
+            {ovCam.scale > 1.05 && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  setOvCam({ scale: 1, x: 0, y: 0 });
+                }}
+                class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#2d2424] bg-[#FFC832] text-[10px] font-black text-bark shadow active:scale-90"
+                aria-label="Reset overview zoom"
+              >
+                1×
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -358,10 +516,10 @@ export function VillageOverviewModal({
           </button>
           <button
             type="button"
-            onClick={() => go(ADMIN_POS.x, ADMIN_POS.y, 1.25, 'DA ADMIN')}
-            class="shrink-0 rounded-full bg-[#FFD23F] px-3 py-1.5 text-[11px] font-black text-[#3A1F0D] active:scale-95"
+            onClick={() => go(GAMES_POS.x, GAMES_POS.y, 1.35, 'Games Corner')}
+            class="shrink-0 rounded-full bg-[#8A5BD6] px-3 py-1.5 text-[11px] font-black text-white active:scale-95"
           >
-            👑 DA ADMIN
+            🎮 Games Corner
           </button>
           <button
             type="button"

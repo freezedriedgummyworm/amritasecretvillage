@@ -58,29 +58,31 @@ export interface AvatarClaim {
   claimedAt: number;
 }
 
+export type McqAnswerValue = string | string[];
+
 export interface McqAnswers {
-  language: string;
-  artist: string;
-  food: string;
+  language: McqAnswerValue;
+  artist: McqAnswerValue;
+  food: McqAnswerValue;
   /** Backward-compatible read fallback for older docs */
-  fuel?: string;
-  drink: string;
-  taste: string;
-  wyrAcademics: string;
-  wyrCampus: string;
-  wyrChaos: string;
-  wyrSuperpower?: string;
-  wyrFood?: string;
-  weekend: string;
-  archetype: string;
-  watchVibe: string;
-  inBag?: string;
-  socialBattery?: string;
-  sleepSchedule?: string;
-  hobby?: string;
-  campusSpot?: string;
-  textingStyle?: string;
-  lookingFor: string;
+  fuel?: McqAnswerValue;
+  drink?: McqAnswerValue;
+  taste?: McqAnswerValue;
+  wyrAcademics: McqAnswerValue;
+  wyrCampus?: McqAnswerValue;
+  wyrChaos?: McqAnswerValue;
+  wyrSuperpower?: McqAnswerValue;
+  wyrFood?: McqAnswerValue;
+  weekend: McqAnswerValue;
+  archetype: McqAnswerValue;
+  watchVibe: McqAnswerValue;
+  inBag?: McqAnswerValue;
+  socialBattery?: McqAnswerValue;
+  sleepSchedule?: McqAnswerValue;
+  hobby?: McqAnswerValue;
+  campusSpot?: McqAnswerValue;
+  textingStyle?: McqAnswerValue;
+  lookingFor: McqAnswerValue;
 }
 
 export type UserRole = 'player' | 'admin';
@@ -93,7 +95,7 @@ export interface AvatarRef {
   label: string;
 }
 
-/** Single collection for every player<->DA ADMIN message (letters + always-on direct chat). */
+/** Single collection for every player<->admin message (letters + always-on direct chat). */
 export interface AdminMessage {
   id: string;
   direction: 'to_admin' | 'to_player';
@@ -207,6 +209,23 @@ export interface PollQuestion {
   collegeVotesB: number;
 }
 
+export interface PollDoc {
+  id: string;
+  question: string;
+  options: string[];
+  createdAt: number;
+  /** epoch ms, or null for no automatic close */
+  closesAt: number | null;
+  createdBy: string;
+  isActive: boolean;
+}
+
+export interface PollVote {
+  uid: string;
+  optionIndex: number;
+  votedAt: number;
+}
+
 export interface DailyPollDoc {
   date: string;
   questions: PollQuestion[];
@@ -250,6 +269,7 @@ export interface VillagerPreview {
   paletteId: string;
   displayName: string;
   sharedTags: string[];
+  bio?: string;
   houseIndex: number;
 }
 
@@ -286,16 +306,22 @@ export interface UserProfile {
   mcqAnswers?: McqAnswers;
   quizCompleted?: boolean;
   vibeTags?: string[];
+  bio?: string;
   laneId?: string;
   laneName?: string;
   houseIndex?: number;
   role?: UserRole;
+  /** True only for the verified admin email account (set on sign-in; forbidden for others by rules) */
+  isAdmin?: boolean;
   streak: number;
   vibeCoins: number;
   lastCheckInDay?: string;
+  lastDropDayNum?: number;
   fcmToken?: string;
   notificationsEnabled: boolean;
+  tourCompleted?: boolean;
   friends?: string[];
+  joinedHalls?: string[];
   friendRequests?: FriendRequest[];
   isDemo?: boolean;
   createdAt: number;
@@ -309,4 +335,27 @@ export interface NotificationPrefs {
   colonyMeeting: boolean;
   adminUpdates: boolean;
   chatUnlocked: boolean;
+}
+
+export interface ConfessionDoc {
+  id: string;
+  uid: string;
+  text: string;
+  mood: string;
+  alias: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface MuseumPostDoc {
+  id: string;
+  uid: string;
+  authorName: string;
+  fruitId: FruitId;
+  paletteId: string;
+  title: string;
+  description: string;
+  imageDataUrl?: string;
+  likes: string[];
+  createdAt: number;
 }

@@ -4,12 +4,13 @@ import { DROP_ITEMS } from '../data/loops';
 import { DropItemSvg } from '../svg/DropItemSvg';
 import { FruitAvatar } from '../svg/FruitAvatar';
 import {
+  MAX_DROPS_PER_PAIR_PER_DAY,
   collectDoorstepDrop,
   getLoopsState,
-  hasSentDropToday,
   recordTurfWarScore,
   sendDoorstepDrop,
   subscribeLoops,
+  subscribePairDropCount,
 } from '../services/villageLoops';
 import { timeAgo } from '../data/admin';
 import { sound } from '../audio/soundEngine';
@@ -20,6 +21,8 @@ interface DoorstepDropsScreenProps {
   user: UserProfile;
   lane: LaneDoc;
   initialSub?: 'drops' | 'turf';
+  initialTarget?: { uid: string; displayName: string } | null;
+  onUserUpdate?: (u: UserProfile) => void;
   onEarnCoins: (amount: number) => void;
   onLawnDropSent: (toUid: string, item: DropItemId) => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
@@ -29,6 +32,8 @@ export function DoorstepDropsScreen({
   user,
   lane,
   initialSub = 'drops',
+  initialTarget,
+  onUserUpdate,
   onEarnCoins,
   onLawnDropSent,
   onNotify,
@@ -37,9 +42,12 @@ export function DoorstepDropsScreen({
   const [, setTick] = useState(0);
   const [selectedItem, setSelectedItem] = useState<DropItemId>('chai');
   const [targetUid, setTargetUid] = useState<string>(
-    lane.residents.find((r) => r.uid !== user.uid)?.uid ?? ''
+    initialTarget?.uid ?? lane.residents.find((r) => r.uid !== user.uid)?.uid ?? ''
   );
   const [note, setNote] = useState('');
+
+  const [pairDropCount, setPairDropCount] = useState(0);
+  const [sendingDrop, setSendingDrop] = useState(false);
 
   // Micro Turf War 30-second reflex challenge state
   const [playing, setPlaying] = useState(false);
@@ -56,33 +64,79 @@ export function DoorstepDropsScreen({
     };
   }, []);
 
-  const state = getLoopsState();
-  const sentToday = hasSentDropToday();
-  const incoming = state.drops.filter((d) => d.toUid === 'me' || d.toUid === user.uid);
-  const neighbours = lane.residents.filter((r) => r.uid !== user.uid);
+  useEffect(() => {
+    if (initialTarget?.uid) setTargetUid(initialTarget.uid);
+  }, [initialTarget?.uid]);
 
-  const handleSendDrop = () => {
-    const target = neighbours.find((n) => n.uid === targetUid) ?? neighbours[0];
-    if (!target) return;
-    const ok = sendDoorstepDrop(user, target.uid, target.displayName, selectedItem, note);
-    if (!ok) {
-      onNotify('You already left your 1 free daily Doorstep Drop today!', 'info');
+  useEffect(() => {
+    if (!targetUid) {
+      setPairDropCount(0);
       return;
     }
-    onLawnDropSent(target.uid, selectedItem);
-    onEarnCoins(5);
-    sound.claimFanfare();
-    hapticSuccess();
-    setNote('');
-    onNotify(`Left a Doorstep Drop on ${target.displayName}’s lawn! +5 Coins`, 'success');
+    return subscribePairDropCount(user.uid, targetUid, setPairDropCount);
+  }, [user.uid, targetUid]);
+
+  const state = getLoopsState();
+  const dropsLeft = Math.max(0, MAX_DROPS_PER_PAIR_PER_DAY - pairDropCount);
+  const limitReached = dropsLeft === 0;
+  const incoming = state.drops.filter((d) => d.toUid === user.uid);
+  const baseNeighbours = lane.residents.filter((r) => r.uid !== user.uid);
+  const neighbours =
+    initialTarget && !baseNeighbours.some((n) => n.uid === initialTarget.uid)
+      ? [
+          {
+            uid: initialTarget.uid,
+            displayName: initialTarget.displayName,
+            fruitId: 'mango' as const,
+            paletteId: 'golden',
+            sharedTags: [],
+            houseIndex: 0,
+          },
+          ...baseNeighbours,
+        ]
+      : baseNeighbours;
+
+  const handleSendDrop = async () => {
+    const target = neighbours.find((n) => n.uid === targetUid) ?? neighbours[0];
+    if (!target) {
+      onNotify('No neighbours in this lane yet to gift!', 'info');
+      return;
+    }
+    if (sendingDrop || limitReached) return;
+    setSendingDrop(true);
+    try {
+      const res = await sendDoorstepDrop(user, target.uid, target.displayName, selectedItem, note);
+      if (!res.ok) {
+        onNotify(res.reason ?? 'Could not send Doorstep Drop.', 'info');
+        return;
+      }
+      onUserUpdate?.(res.user);
+      onLawnDropSent(target.uid, selectedItem);
+      sound.claimFanfare();
+      hapticSuccess();
+      setNote('');
+      onNotify(
+        `Sent gift to ${target.displayName}! (${res.remaining}/${MAX_DROPS_PER_PAIR_PER_DAY} drops left for them today) +5 Coins`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not send Doorstep Drop.', 'error');
+    } finally {
+      setSendingDrop(false);
+    }
   };
 
-  const handleCollect = (dropId: string) => {
-    if (collectDoorstepDrop(dropId)) {
-      sound.coin();
-      hapticSuccess();
-      onEarnCoins(5);
-      onNotify('Collected Doorstep Drop! +5 Vibe Coins 🎁', 'success');
+  const handleCollect = async (dropId: string) => {
+    try {
+      const res = await collectDoorstepDrop(user, dropId);
+      if (res.ok) {
+        onUserUpdate?.(res.user);
+        sound.coin();
+        hapticSuccess();
+        onNotify('Collected Doorstep Drop! +5 Vibe Coins 🎁', 'success');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not collect drop.', 'error');
     }
   };
 
@@ -119,10 +173,15 @@ export function DoorstepDropsScreen({
     if (!playing) return;
     sound.coin();
     hapticMedium();
-    setScore((s) => s + 5);
-    setTargetPos({
-      x: 15 + Math.floor(Math.random() * 70),
-      y: 18 + Math.floor(Math.random() * 64),
+    setScore((s) => {
+      const next = s + 5;
+      // Deterministic pseudo-random jump position from score & timeLeft (no Math.random)
+      const h = (next * 37 + timeLeft * 53) % 100;
+      setTargetPos({
+        x: 15 + (h % 70),
+        y: 18 + ((h * 7 + timeLeft * 19) % 64),
+      });
+      return next;
     });
   };
 
@@ -131,7 +190,7 @@ export function DoorstepDropsScreen({
       <div class="px-4 pb-2 pt-3">
         <h2 class="text-[17px] font-extrabold text-bark">🎁 Doorstep Drops & Turf War</h2>
         <p class="text-[11px] font-semibold text-bark-soft">
-          1 free daily doorstep gift • twice-weekly 30s Square challenge
+          Up to 3 daily gifts per neighbour • 30s Square challenge
         </p>
       </div>
 
@@ -188,12 +247,20 @@ export function DoorstepDropsScreen({
               )}
             </div>
 
-            {/* Leave 1 free daily drop */}
+            {/* Leave up to 3 drops/day per neighbour */}
             <div class="rounded-2xl border border-[#E6DBC6] bg-white p-3.5 shadow-card">
               <div class="flex items-center justify-between">
-                <p class="text-[12.5px] font-extrabold text-bark">✨ Leave a Daily Drop</p>
-                <span class="rounded-full bg-[#FFF3D6] px-2 py-0.5 text-[10px] font-extrabold text-[#9A6708]">
-                  {sentToday ? 'Used today' : '1 Free Left'}
+                <p class="text-[12.5px] font-extrabold text-bark">✨ Send a Doorstep Drop</p>
+                <span
+                  class={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                    limitReached
+                      ? 'bg-[#FCE7E4] text-[#A53127]'
+                      : 'bg-[#FFF3D6] text-[#9A6708]'
+                  }`}
+                >
+                  {limitReached
+                    ? '0/3 — limit reached today'
+                    : `${dropsLeft}/${MAX_DROPS_PER_PAIR_PER_DAY} drops left today`}
                 </span>
               </div>
 
@@ -251,11 +318,15 @@ export function DoorstepDropsScreen({
 
               <button
                 type="button"
-                disabled={sentToday || neighbours.length === 0}
+                disabled={limitReached || sendingDrop || neighbours.length === 0}
                 onClick={handleSendDrop}
                 class="btn-coral mt-3 w-full rounded-2xl py-3 text-[14px] font-extrabold text-white disabled:opacity-45"
               >
-                {sentToday ? 'Daily Drop Sent ✓ (Resets Tomorrow)' : 'Drop on Neighbour’s Lawn →'}
+                {limitReached
+                  ? '0/3 drops left for this neighbour today'
+                  : sendingDrop
+                  ? 'Sending gift…'
+                  : 'Drop on Neighbour’s Lawn →'}
               </button>
             </div>
           </>

@@ -35,7 +35,7 @@ export function DirectChatScreen({ user, neighbour, onClose, onNotify }: DirectC
     try {
       await sendDm(user, neighbour.uid, text);
     } catch {
-      onNotify('Message blocked — both villagers need a 10-day streak.', 'error');
+      onNotify('Message blocked — two players must interact 5 days in a row to chat with each other.', 'error');
     }
   };
 

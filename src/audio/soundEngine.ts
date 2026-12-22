@@ -3,6 +3,14 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
 
+  constructor() {
+    try {
+      this.muted = localStorage.getItem('asv_sound_muted') === '1';
+    } catch {
+      // storage unavailable
+    }
+  }
+
   unlock(): void {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
@@ -18,6 +26,27 @@ class SoundEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    try {
+      localStorage.setItem('asv_sound_muted', muted ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Public synth blip for game SFX: freq Hz, duration s, wave, volume, optional glide target, delay s */
+  blip(freq: number, duration: number, type: OscillatorType = 'sine', volume = 0.07, endFreq?: number, delay = 0): void {
+    this.tone(freq, duration, type, volume, endFreq, delay);
+  }
+
+  /** Rising pop for merge combos (combo >= 1) */
+  combo(n: number): void {
+    const base = 440 * Math.pow(1.122, Math.min(10, Math.max(0, n)));
+    this.tone(base, 0.09, 'triangle', 0.07, base * 1.5);
+    this.tone(base * 1.5, 0.12, 'sine', 0.05, undefined, 0.05);
+  }
+
+  thud(): void {
+    this.tone(150, 0.1, 'sine', 0.09, 70);
   }
 
   isMuted(): boolean {

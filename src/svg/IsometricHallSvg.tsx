@@ -411,16 +411,14 @@ function HallArtwork({ hall }: { hall: HallDef }) {
 
 interface HallGroupProps {
   hall: HallDef;
+  hideLabel?: boolean;
   onActivate?: () => void;
 }
 
 /**
  * Distinct themed Community Hall rendered as an SVG <g> anchored at ground-contact (0, 0).
  */
-export function HallGroup({ hall, onActivate }: HallGroupProps) {
-  const accent = hall.enabled ? hall.accent : '#7A746E';
-  const pillW = Math.max(66, hall.shortName.length * 5.2 + 18);
-
+export function HallGroup({ hall, hideLabel = false, onActivate }: HallGroupProps) {
   return (
     <g
       onClick={onActivate}
@@ -445,22 +443,36 @@ export function HallGroup({ hall, onActivate }: HallGroupProps) {
         );
       })}
 
-      {/* Crisp padded pill signboard (never clipped) */}
-      <g transform="translate(0 20)">
-        <rect
-          x={-pillW / 2}
-          y="-8.5"
-          width={pillW}
-          height="16"
-          rx="8"
-          fill={accent}
-          stroke={S}
-          stroke-width="1.4"
-        />
-        <text x="0" y="2.5" text-anchor="middle" font-size="7.5" font-weight="900" fill="#FFFFFF">
-          {hall.enabled ? hall.shortName : `🔒 ${hall.shortName}`}
-        </text>
-      </g>
+      {!hideLabel && <HallLabel hall={hall} />}
+    </g>
+  );
+}
+
+/** Top-layer signboard pill for Community Halls so neighbouring roofs never cover it */
+export function HallLabel({ hall, onActivate }: { hall: HallDef; onActivate?: () => void }) {
+  const accent = hall.enabled ? hall.accent : '#7A746E';
+  const text = hall.enabled ? hall.shortName : `🔒 ${hall.shortName}`;
+  const pillW = Math.max(66, text.length * 5.2 + 18);
+
+  return (
+    <g
+      transform="translate(0 20)"
+      onClick={onActivate}
+      style={{ cursor: onActivate ? 'pointer' : 'default' }}
+    >
+      <rect
+        x={-pillW / 2}
+        y="-8.5"
+        width={pillW}
+        height="16"
+        rx="8"
+        fill={accent}
+        stroke={S}
+        stroke-width="1.4"
+      />
+      <text x="0" y="2.5" text-anchor="middle" font-size="7.5" font-weight="900" fill="#FFFFFF">
+        {text}
+      </text>
     </g>
   );
 }

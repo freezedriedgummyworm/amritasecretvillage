@@ -1,24 +1,44 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { GiantPostboxGroup } from '../svg/GiantPostbox';
-import { FruitHouseGroup, OpenPlotGroup } from '../svg/IsometricHouse';
-import { HallGroup } from '../svg/IsometricHallSvg';
+import { GamesPavilionGroup } from '../svg/GamesPavilion';
+import { ConfessionHallSvg } from '../svg/ConfessionHallSvg';
+import { MuseumSvg } from '../svg/MuseumSvg';
+import { BirdPondSvg } from '../svg/BirdPondSvg';
+import { AcademicBlockSvg } from '../svg/AcademicBlockSvg';
+import { FightingRinkSvg } from '../svg/FightingRinkSvg';
+import { DosaIdlyPlateSvg } from '../svg/DosaIdlyPlateSvg';
+import { TotalLeaderboardSvg } from '../svg/TotalLeaderboardSvg';
+import {
+  FruitHouseGroup,
+  FruitHouseLabel,
+  OpenPlotGroup,
+  OpenPlotLabel,
+} from '../svg/IsometricHouse';
+import { HallGroup, HallLabel } from '../svg/IsometricHallSvg';
 import { FruitShape } from '../svg/FruitAvatar';
 import { getPalette } from '../data/fruits';
 import {
-  ADMIN_HQ_POS,
+  ACADEMIC_BLOCK_POS,
+  ACADEMIC_LEADERBOARD_POS,
   ADMIN_POS,
+  CONFESSION_HALL_POS,
+  DOSA_IDLY_POS,
+  FIGHTING_RINK_POS,
   FOUNTAIN_POS,
+  GAMES_POS,
+  MUSEUM_POS,
   PLAZA_FOUNTAIN_POS,
+  POND_POS,
   POSTBOX_POS,
   TAPRI_POS,
   TURF_POS,
   buildVillageLayout,
   findResidentInLayout,
-  type PlacedProp,
 } from '../data/worldLayout';
 import { sound } from '../audio/soundEngine';
 import { hapticMedium, hapticTap } from '../utils/haptics';
+import { renderStaticMapDataUrl } from '../utils/staticMapCache';
 import type { AdminPublicProfile, HallDef, LaneDoc, UserProfile, VillagerPreview } from '../types';
 
 export interface CameraTarget {
@@ -42,137 +62,19 @@ interface IsometricVillageProps {
   onTapHall: (hall: HallDef) => void;
   onOpenPoll: () => void;
   onOpenTurfWar: () => void;
+  onOpenGames?: () => void;
+  onOpenConfessionHall?: () => void;
+  onOpenMuseum?: () => void;
+  onFeedBirds?: () => void;
+  onOpenBirdLeaderboard?: () => void;
+  onOpenAcademicBlock?: () => void;
+  onOpenFightingRink?: () => void;
+  onOpenDosaIdly?: () => void;
+  onOpenTotalLeaderboard?: () => void;
 }
 
 const MAX_SCALE = 2.8;
-const CULL_MARGIN = 140;
-const DRAG_THRESHOLD_PX = 8;
-const SCOOTER_COLORS = ['#53B8C4', '#F26A4B', '#FFD23F', '#B695F5'];
-
-function MicroPropSvg({ prop, lampHaloId }: { prop: PlacedProp; lampHaloId: string }) {
-  const s = '#2d2424';
-  const sx = prop.flip ? -prop.scale : prop.scale;
-
-  switch (prop.kind) {
-    case 'tree': {
-      const dark = prop.variant === 0 ? '#467832' : prop.variant === 1 ? '#3F6E2E' : '#4E8238';
-      const mid = prop.variant === 0 ? '#5E9644' : prop.variant === 1 ? '#558A3D' : '#68A14D';
-      const light = '#89C268';
-      return (
-        <g transform={`scale(${sx} ${prop.scale})`}>
-          <ellipse cx="0" cy="3" rx="22" ry="8" fill={s} opacity="0.2" />
-          <rect x="-4" y="-18" width="8" height="20" rx="2.5" fill="#7D5234" stroke={s} stroke-width="1.6" />
-          <circle cx="-10" cy="-26" r="14" fill={dark} stroke={s} stroke-width="1.7" />
-          <circle cx="10" cy="-25" r="13" fill={dark} stroke={s} stroke-width="1.7" />
-          <circle cx="0" cy="-35" r="17" fill={mid} stroke={s} stroke-width="1.7" />
-          <circle cx="-5" cy="-40" r="8" fill={light} opacity="0.72" />
-        </g>
-      );
-    }
-
-    case 'bush':
-      return (
-        <g transform={`scale(${sx} ${prop.scale})`}>
-          <ellipse cx="0" cy="2" rx="15" ry="5.5" fill={s} opacity="0.18" />
-          <circle cx="-7" cy="-5" r="8" fill="#4E8538" stroke={s} stroke-width="1.5" />
-          <circle cx="7" cy="-5" r="7.5" fill="#4E8538" stroke={s} stroke-width="1.5" />
-          <circle cx="0" cy="-9" r="9.5" fill="#6AA84F" stroke={s} stroke-width="1.5" />
-          {prop.variant % 2 === 0 && (
-            <>
-              <circle cx="-5" cy="-10" r="2" fill="#FF9EB8" />
-              <circle cx="5" cy="-7" r="1.8" fill="#FFE169" />
-            </>
-          )}
-        </g>
-      );
-
-    case 'lamp':
-      return (
-        <g>
-          <ellipse cx="0" cy="2" rx="8" ry="3" fill={s} opacity="0.2" />
-          <circle cx="0" cy="-30" r="20" fill={`url(#${lampHaloId})`} class="anim-fairy" />
-          <line x1="0" y1="0" x2="0" y2="-28" stroke={s} stroke-width="2.6" stroke-linecap="round" />
-          <circle cx="0" cy="-30" r="4.8" fill="#FFE680" stroke={s} stroke-width="1.5" />
-        </g>
-      );
-
-    case 'scooter': {
-      const col = SCOOTER_COLORS[prop.variant % SCOOTER_COLORS.length];
-      return (
-        <g transform={`scale(${sx} ${prop.scale})`}>
-          <ellipse cx="0" cy="2" rx="12" ry="4" fill={s} opacity="0.2" />
-          <circle cx="-7" cy="0" r="3.5" fill={s} />
-          <circle cx="7" cy="0" r="3.5" fill={s} />
-          <path d="M-9 -2 H5 L8 -10 H4" fill="none" stroke={col} stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
-          <rect x="-7" y="-7" width="8" height="3.5" rx="1.5" fill="#5A3A24" stroke={s} stroke-width="1" />
-        </g>
-      );
-    }
-
-    case 'bicycle': {
-      const col = SCOOTER_COLORS[(prop.variant + 1) % SCOOTER_COLORS.length];
-      return (
-        <g transform={`scale(${sx} ${prop.scale})`}>
-          <ellipse cx="0" cy="2" rx="11" ry="3.5" fill={s} opacity="0.18" />
-          <circle cx="-7" cy="0" r="4" fill="none" stroke={s} stroke-width="1.5" />
-          <circle cx="7" cy="0" r="4" fill="none" stroke={s} stroke-width="1.5" />
-          <path d="M-7 0 L0 -6 L7 0 M0 -6 L-2 -10 M5 -8 L8 -8" fill="none" stroke={col} stroke-width="1.8" stroke-linecap="round" />
-        </g>
-      );
-    }
-
-    case 'marigold':
-      return (
-        <g>
-          <ellipse cx="0" cy="2" rx="7" ry="2.5" fill={s} opacity="0.18" />
-          <rect x="-5" y="-5" width="10" height="7" rx="2" fill="#C9643B" stroke={s} stroke-width="1.3" />
-          <circle cx="-3" cy="-7" r="3" fill="#FFAE2B" stroke={s} stroke-width="1" />
-          <circle cx="3" cy="-7" r="3" fill="#FF8C24" stroke={s} stroke-width="1" />
-          <circle cx="0" cy="-10" r="2.8" fill="#FFD23F" stroke={s} stroke-width="1" />
-        </g>
-      );
-
-    case 'bench':
-      return (
-        <g transform={`rotate(${prop.variant === 0 ? 18 : prop.variant === 1 ? -14 : -24})`}>
-          <ellipse cx="0" cy="4" rx="18" ry="6" fill={s} opacity="0.2" />
-          <rect x="-16" y="-6" width="32" height="10" rx="2.5" fill="#A66D3E" stroke={s} stroke-width="1.5" />
-          <line x1="-14" y1="-1" x2="14" y2="-1" stroke="#6E4424" stroke-width="1.3" />
-        </g>
-      );
-
-    case 'pine':
-      return (
-        <g transform={`scale(${sx} ${prop.scale})`}>
-          <ellipse cx="0" cy="3" rx="18" ry="6.5" fill={s} opacity="0.2" />
-          <rect x="-3.5" y="-14" width="7" height="16" rx="2" fill="#6E4627" stroke={s} stroke-width="1.5" />
-          <polygon points="-18,-12 0,-36 18,-12" fill="#3B6E34" stroke={s} stroke-width="1.6" stroke-linejoin="round" />
-          <polygon points="-14,-24 0,-46 14,-24" fill="#4C8542" stroke={s} stroke-width="1.6" stroke-linejoin="round" />
-          <polygon points="-9,-35 0,-54 9,-35" fill="#63A054" stroke={s} stroke-width="1.5" stroke-linejoin="round" />
-        </g>
-      );
-
-    case 'flowers':
-      return (
-        <g>
-          <ellipse cx="0" cy="1" rx="13" ry="5" fill="#77A84D" opacity="0.55" />
-          <circle cx="-6" cy="-1" r="2.6" fill="#FFE169" stroke={s} stroke-width="0.8" />
-          <circle cx="0" cy="-3" r="2.8" fill="#FF8FB1" stroke={s} stroke-width="0.8" />
-          <circle cx="6" cy="0" r="2.5" fill="#FFFDF5" stroke={s} stroke-width="0.8" />
-          <circle cx="-2" cy="2" r="2.2" fill="#7CEBFF" stroke={s} stroke-width="0.7" />
-        </g>
-      );
-
-    case 'tuft':
-    default:
-      return (
-        <g opacity="0.72">
-          <path d="M-6 0 L-3 -6 L0 0 M1 0 L4 -7 L7 0" stroke="#538236" stroke-width="1.7" fill="none" stroke-linecap="round" />
-          {prop.variant % 2 === 0 && <circle cx="-7" cy="0" r="1.8" fill="#FFE27A" />}
-        </g>
-      );
-  }
-}
+const DRAG_THRESHOLD_PX = 12;
 
 interface DrawItem {
   key: string;
@@ -189,21 +91,28 @@ export function IsometricVillage({
   adminProfile,
   isAdmin,
   lettersCount,
-  pollVoted,
   cameraTarget,
   onOpenPostbox,
   onTapHouse,
   onTapHall,
-  onOpenPoll,
   onOpenTurfWar,
+  onOpenGames,
+  onOpenConfessionHall,
+  onOpenMuseum,
+  onFeedBirds,
+  onOpenBirdLeaderboard,
+  onOpenAcademicBlock,
+  onOpenFightingRink,
+  onOpenDosaIdly,
+  onOpenTotalLeaderboard,
 }: IsometricVillageProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const containerRef = useRef<HTMLDivElement>(null);
 
   const layout = useMemo(() => buildVillageLayout(lanes, halls), [lanes, halls]);
+  const staticMapUrl = useMemo(() => renderStaticMapDataUrl(layout), [layout]);
   const [viewport, setViewport] = useState({ w: 420, h: 660 });
   const [cam, setCam] = useState({ x: 210, y: 330, scale: 0.72 });
-  const [smooth, setSmooth] = useState(false);
 
   // Active pointers for smooth midpoint pinch-to-zoom & drag-vs-tap discrimination
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -216,6 +125,26 @@ export function IsometricVillage({
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const lastDrag = useRef<{ x: number; y: number } | null>(null);
   const wasDrag = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const pendingCam = useRef<{ x: number; y: number; scale: number } | null>(null);
+
+  const scheduleCam = (next: { x: number; y: number; scale: number }) => {
+    pendingCam.current = next;
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      if (pendingCam.current) {
+        setCam(pendingCam.current);
+        pendingCam.current = null;
+      }
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // Dynamic minScale so zooming all the way out fits the entire organic village island cleanly
   const minScale = useMemo(() => {
@@ -257,11 +186,10 @@ export function IsometricVillage({
     return { x: clampedX, y: clampedY, scale: s };
   };
 
-  const focusWorld = (wx: number, wy: number, scale: number, animate = true) => {
+  const focusWorld = (wx: number, wy: number, scale: number, _animate = true) => {
     const vw = containerRef.current?.clientWidth ?? viewport.w;
     const vh = containerRef.current?.clientHeight ?? viewport.h;
     const s = Math.min(MAX_SCALE, Math.max(minScale, scale));
-    setSmooth(animate);
     setCam(clampCamera(vw / 2 - wx * s, vh / 2 - wy * s, s, vw, vh));
   };
 
@@ -293,7 +221,6 @@ export function IsometricVillage({
     const w = el?.clientWidth || 420;
     const h = el?.clientHeight || 660;
     setViewport({ w, h });
-    setSmooth(false);
     setCam(clampCamera(w / 2, h / 2, 0.78, w, h));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -302,6 +229,12 @@ export function IsometricVillage({
   useEffect(() => {
     if (!cameraTarget) return;
     focusWorld(cameraTarget.x, cameraTarget.y, cameraTarget.scale ?? 1.15, true);
+    if (
+      homePos &&
+      Math.hypot(cameraTarget.x - homePos.x, cameraTarget.y - homePos.y) < 12
+    ) {
+      setHomePingNonce(Date.now());
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraTarget?.nonce]);
 
@@ -311,7 +244,6 @@ export function IsometricVillage({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      setSmooth(false);
       const rect = el.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -331,7 +263,6 @@ export function IsometricVillage({
   }, [minScale, viewport, layout.bounds]);
 
   const onPointerDown = (e: PointerEvent) => {
-    setSmooth(false);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.current.size === 1) {
@@ -359,7 +290,7 @@ export function IsometricVillage({
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // Two-finger midpoint pinch-to-zoom
+    // Two-finger midpoint pinch-to-zoom (rAF-throttled for glitch-free rendering)
     if (pointers.current.size === 2 && pinchState.current) {
       const pts = Array.from(pointers.current.values());
       const rect = containerRef.current?.getBoundingClientRect();
@@ -368,11 +299,11 @@ export function IsometricVillage({
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       const ps = pinchState.current;
       const nextScale = Math.min(MAX_SCALE, Math.max(minScale, ps.scale * (dist / ps.dist)));
-      setCam(clampCamera(midX - ps.worldMidX * nextScale, midY - ps.worldMidY * nextScale, nextScale));
+      scheduleCam(clampCamera(midX - ps.worldMidX * nextScale, midY - ps.worldMidY * nextScale, nextScale));
       return;
     }
 
-    // Single-finger pan
+    // Single-finger pan (rAF-throttled for smooth 60fps Android panning)
     if (pointers.current.size === 1 && lastDrag.current) {
       if (dragStart.current) {
         const moved = Math.hypot(e.clientX - dragStart.current.x, e.clientY - dragStart.current.y);
@@ -381,7 +312,8 @@ export function IsometricVillage({
       const dx = e.clientX - lastDrag.current.x;
       const dy = e.clientY - lastDrag.current.y;
       lastDrag.current = { x: e.clientX, y: e.clientY };
-      setCam((c) => clampCamera(c.x + dx, c.y + dy, c.scale));
+      const base = pendingCam.current ?? cam;
+      scheduleCam(clampCamera(base.x + dx, base.y + dy, base.scale));
     }
   };
 
@@ -402,19 +334,20 @@ export function IsometricVillage({
     fn();
   };
 
-  // Accurate viewport culling rectangle in world coordinates
-  const viewRect = useMemo(() => {
-    const left = -cam.x / cam.scale - CULL_MARGIN;
-    const top = -cam.y / cam.scale - CULL_MARGIN;
-    const right = (viewport.w - cam.x) / cam.scale + CULL_MARGIN;
-    const bottom = (viewport.h - cam.y) / cam.scale + CULL_MARGIN;
-    return { left, top, right, bottom };
-  }, [cam, viewport]);
-
-  const inView = (x: number, y: number) =>
-    x >= viewRect.left && x <= viewRect.right && y >= viewRect.top && y <= viewRect.bottom;
+  // Static map cached to offscreen canvas, so we don't unmount/remount SVG nodes during zoom
+  const inView = (_x: number, _y: number) => true;
 
   const myHousePos = useMemo(() => findResidentInLayout(layout, user.uid), [layout, user.uid]);
+  const homePos = myHousePos;
+  const [homePingNonce, setHomePingNonce] = useState(0);
+  const [beaconVisible, setBeaconVisible] = useState(false);
+
+  useEffect(() => {
+    if (!homePingNonce) return;
+    setBeaconVisible(true);
+    const t = window.setTimeout(() => setBeaconVisible(false), 5000);
+    return () => window.clearTimeout(t);
+  }, [homePingNonce]);
   const adminPal = getPalette(adminProfile.paletteId);
 
   const lampHaloId = `lampHalo-${uid}`;
@@ -450,7 +383,7 @@ export function IsometricVillage({
       });
     }
 
-    // 2. DA ADMIN standing beside Postbox with huge gleaming golden crown
+    // 2. admin standing beside Postbox with huge gleaming golden crown
     if (inView(ADMIN_POS.x, ADMIN_POS.y)) {
       items.push({
         key: 'da-admin',
@@ -483,16 +416,6 @@ export function IsometricVillage({
               />
               <circle cx="0" cy="-50" r="2.8" fill="#E83E8C" />
             </g>
-            {/* Real name + glowing DA ADMIN badge */}
-            <g transform="translate(0 15)">
-              <rect x="-34" y="-8" width="68" height="14" rx="7" fill="#3A1F0D" stroke="#FFD23F" stroke-width="1.3" />
-              <text x="0" y="2" text-anchor="middle" font-size="7" font-weight="900" fill="#FFD76A">
-                👑 DA ADMIN
-              </text>
-            </g>
-            <text x="0" y="-73" text-anchor="middle" font-size="7.5" font-weight="900" fill="#2d2424" stroke="#FFF9F0" stroke-width="2.5" paint-order="stroke">
-              {adminProfile.realName}
-            </text>
           </g>
         ),
       });
@@ -561,30 +484,139 @@ export function IsometricVillage({
       });
     }
 
-    // 5. DA ADMIN's HQ Manor (just north of Square)
-    if (inView(ADMIN_HQ_POS.x, ADMIN_HQ_POS.y)) {
+    // 4a. Huge Interactive Bird Pond at the top of the map
+    if (inView(POND_POS.x, POND_POS.y)) {
       items.push({
-        key: 'admin-hq',
-        x: ADMIN_HQ_POS.x,
-        y: ADMIN_HQ_POS.y,
+        key: 'top-bird-pond',
+        x: POND_POS.x,
+        y: POND_POS.y,
+        priority: 1,
+        render: () => (
+          <g transform={`translate(${POND_POS.x} ${POND_POS.y})`}>
+            <BirdPondSvg
+              onFeedBirds={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onFeedBirds?.();
+              })}
+              onOpenLeaderboard={guardTap(() => {
+                sound.unlock();
+                sound.tap();
+                hapticTap();
+                onOpenBirdLeaderboard?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    // 4b. Massive 6x Games Zone at the bottom of the map
+    if (inView(GAMES_POS.x, GAMES_POS.y)) {
+      items.push({
+        key: 'sq-games',
+        x: GAMES_POS.x,
+        y: GAMES_POS.y,
         priority: 2,
         render: () => (
-          <g
-            transform={`translate(${ADMIN_HQ_POS.x} ${ADMIN_HQ_POS.y})`}
-            onClick={guardTap(() => {
-              sound.pop();
-              onOpenPostbox();
-            })}
-            style={{ cursor: 'pointer' }}
-          >
-            <ellipse cx="0" cy="4" rx="40" ry="13" fill="#2d2424" opacity="0.2" />
-            <rect x="-32" y="-38" width="64" height="38" rx="3" fill="#FFF3DC" stroke="#2d2424" stroke-width="1.8" />
-            <polygon points="-38,-36 0,-58 38,-36" fill="#C95932" stroke="#2d2424" stroke-width="1.8" />
-            <rect x="-18" y="-50" width="36" height="11" rx="4" fill="#FFD23F" stroke="#2d2424" stroke-width="1.3" />
-            <text x="0" y="-42" text-anchor="middle" font-size="6.2" font-weight="900" fill="#4B2E1E">
-              ADMIN HQ
-            </text>
-            <rect x="-8" y="-20" width="16" height="20" rx="2" fill="#8C5832" stroke="#2d2424" stroke-width="1.4" />
+          <g transform={`translate(${GAMES_POS.x} ${GAMES_POS.y}) scale(2.55)`}>
+            <GamesPavilionGroup
+              onOpenGames={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenGames?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    // 4c. Iconic Amrita Academic Block at the very bottom-most edge (largest building on the map)
+    if (inView(ACADEMIC_BLOCK_POS.x, ACADEMIC_BLOCK_POS.y)) {
+      items.push({
+        key: 'academic-block',
+        x: ACADEMIC_BLOCK_POS.x,
+        y: ACADEMIC_BLOCK_POS.y,
+        priority: 3,
+        render: () => (
+          <g transform={`translate(${ACADEMIC_BLOCK_POS.x} ${ACADEMIC_BLOCK_POS.y}) scale(2.85)`}>
+            <AcademicBlockSvg
+              onActivate={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenAcademicBlock?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    // 4d. Big Fighting Rink at bottom-right
+    if (inView(FIGHTING_RINK_POS.x, FIGHTING_RINK_POS.y)) {
+      items.push({
+        key: 'fighting-rink',
+        x: FIGHTING_RINK_POS.x,
+        y: FIGHTING_RINK_POS.y,
+        priority: 3,
+        render: () => (
+          <g transform={`translate(${FIGHTING_RINK_POS.x} ${FIGHTING_RINK_POS.y}) scale(2.45)`}>
+            <FightingRinkSvg
+              onActivate={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenFightingRink?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    // 4e. Huge Dosa & Idly Plate at bottom-left
+    if (inView(DOSA_IDLY_POS.x, DOSA_IDLY_POS.y)) {
+      items.push({
+        key: 'dosa-idly-plate',
+        x: DOSA_IDLY_POS.x,
+        y: DOSA_IDLY_POS.y,
+        priority: 3,
+        render: () => (
+          <g transform={`translate(${DOSA_IDLY_POS.x} ${DOSA_IDLY_POS.y}) scale(2.55)`}>
+            <DosaIdlyPlateSvg
+              onActivate={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenDosaIdly?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    // 4f. Total Leaderboard Podium to the right of Amrita Academic Block
+    if (inView(ACADEMIC_LEADERBOARD_POS.x, ACADEMIC_LEADERBOARD_POS.y)) {
+      items.push({
+        key: 'total-leaderboard',
+        x: ACADEMIC_LEADERBOARD_POS.x,
+        y: ACADEMIC_LEADERBOARD_POS.y,
+        priority: 3,
+        render: () => (
+          <g transform={`translate(${ACADEMIC_LEADERBOARD_POS.x} ${ACADEMIC_LEADERBOARD_POS.y}) scale(1.65)`}>
+            <TotalLeaderboardSvg
+              onActivate={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenTotalLeaderboard?.();
+              })}
+            />
           </g>
         ),
       });
@@ -609,16 +641,12 @@ export function IsometricVillage({
             <polygon points="-50,0 0,-22 50,0 0,22" fill="#5CA347" stroke="#2d2424" stroke-width="1.8" />
             <polygon points="-40,0 0,-17 40,0 0,17" fill="none" stroke="#FFFFFF" stroke-width="1.3" opacity="0.9" />
             <circle cx="0" cy="0" r="7" fill="none" stroke="#FFFFFF" stroke-width="1.3" opacity="0.9" />
-            <rect x="-28" y="14" width="56" height="14" rx="7" fill="#FFF0E0" stroke="#2d2424" stroke-width="1.3" />
-            <text x="0" y="23.5" text-anchor="middle" font-size="6.6" font-weight="900" fill="#A84A14">
-              🏆 TURF WAR
-            </text>
           </g>
         ),
       });
     }
 
-    // 7. Viewport-Culled Fruit Houses & Open Plots
+    // 7. Viewport-Culled Fruit Houses & Open Plots (bigger cottages, still smaller than Club Houses)
     for (const plot of layout.plots) {
       if (!inView(plot.x, plot.y)) continue;
       items.push({
@@ -627,14 +655,15 @@ export function IsometricVillage({
         y: plot.y,
         priority: plot.resident ? 2 : 1,
         render: () => (
-          <g transform={`translate(${plot.x} ${plot.y})`}>
+          <g transform={`translate(${plot.x} ${plot.y}) scale(1.18)`}>
             {plot.resident ? (
               <FruitHouseGroup
                 resident={plot.resident}
                 laneName={plot.laneName}
                 isMe={plot.resident.uid === user.uid}
-                isAdminResident={plot.resident.uid === adminProfile.uid}
+                isAdminResident={plot.resident.uid === adminProfile.uid || (plot.resident.uid === user.uid && isAdmin)}
                 adminRealName={adminProfile.realName}
+                hideLabel
                 onActivate={guardTap(() => {
                   sound.unlock();
                   sound.tap();
@@ -643,14 +672,57 @@ export function IsometricVillage({
                 })}
               />
             ) : (
-              <OpenPlotGroup plotNumber={plot.plotNumber} />
+              <OpenPlotGroup plotNumber={plot.plotNumber} hideLabel />
             )}
           </g>
         ),
       });
     }
 
-    // 8. Viewport-Culled Community Halls
+    // 8. Viewport-Culled 2x Confession Hall & 2x Village Museum (Gallery)
+    if (inView(CONFESSION_HALL_POS.x, CONFESSION_HALL_POS.y)) {
+      items.push({
+        key: 'confession-hall',
+        x: CONFESSION_HALL_POS.x,
+        y: CONFESSION_HALL_POS.y,
+        priority: 3,
+        render: () => (
+          <g transform={`translate(${CONFESSION_HALL_POS.x} ${CONFESSION_HALL_POS.y}) scale(2.15)`}>
+            <ConfessionHallSvg
+              onActivate={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenConfessionHall?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    if (inView(MUSEUM_POS.x, MUSEUM_POS.y)) {
+      items.push({
+        key: 'village-museum',
+        x: MUSEUM_POS.x,
+        y: MUSEUM_POS.y,
+        priority: 3,
+        render: () => (
+          <g transform={`translate(${MUSEUM_POS.x} ${MUSEUM_POS.y}) scale(2.15)`}>
+            <MuseumSvg
+              onActivate={guardTap(() => {
+                sound.unlock();
+                sound.pop();
+                hapticTap();
+                onOpenMuseum?.();
+              })}
+            />
+          </g>
+        ),
+      });
+    }
+
+    // 8b. Viewport-Culled Scattered Club Houses (slightly larger than residential homes, smaller than 2x landmarks)
     for (const h of layout.halls) {
       if (!inView(h.x, h.y)) continue;
       items.push({
@@ -659,9 +731,10 @@ export function IsometricVillage({
         y: h.y,
         priority: 2,
         render: () => (
-          <g transform={`translate(${h.x} ${h.y})`}>
+          <g transform={`translate(${h.x} ${h.y}) scale(1.36)`}>
             <HallGroup
               hall={h.hall}
+              hideLabel
               onActivate={guardTap(() => {
                 sound.unlock();
                 sound.pop();
@@ -674,48 +747,19 @@ export function IsometricVillage({
       });
     }
 
-    // 9. Viewport-Culled Lane Entrance Arches
+    // 9. Viewport-Culled Lane Entrance Arch Posts (banners render in top overlay so houses never cover them)
     for (const arch of layout.arches) {
       if (!inView(arch.x, arch.y)) continue;
       const w = Math.max(84, arch.laneName.length * 5.2 + 22);
       items.push({
-        key: `arch-${arch.laneId}`,
+        key: `arch-posts-${arch.laneId}`,
         x: arch.x,
         y: arch.y,
-        priority: 4,
+        priority: 1,
         render: () => (
           <g transform={`translate(${arch.x} ${arch.y})`} pointer-events="none">
             <rect x={-w / 2 + 8} y="-14" width="4" height="16" fill="#7D5234" stroke="#2d2424" stroke-width="1.2" />
             <rect x={w / 2 - 12} y="-14" width="4" height="16" fill="#7D5234" stroke="#2d2424" stroke-width="1.2" />
-            <rect
-              x={-w / 2}
-              y="-28"
-              width={w}
-              height="18"
-              rx="6"
-              fill={arch.badgeColor}
-              stroke="#2d2424"
-              stroke-width="1.6"
-            />
-            <text x="0" y="-16.5" text-anchor="middle" font-size="7.4" font-weight="900" fill="#FFF8E2">
-              {arch.laneName}
-            </text>
-          </g>
-        ),
-      });
-    }
-
-    // 10. Viewport-Culled Seam-Filler Props (trees, pines, bushes, lamps, scooters, bicycles, marigolds, flowers, tufts)
-    for (const prop of layout.props) {
-      if (!inView(prop.x, prop.y)) continue;
-      items.push({
-        key: prop.id,
-        x: prop.x,
-        y: prop.y,
-        priority: prop.kind === 'tuft' || prop.kind === 'flowers' ? 0 : prop.kind === 'tree' || prop.kind === 'pine' ? 2 : 1,
-        render: () => (
-          <g transform={`translate(${prop.x} ${prop.y})`} pointer-events="none">
-            <MicroPropSvg prop={prop} lampHaloId={lampHaloId} />
           </g>
         ),
       });
@@ -724,12 +768,11 @@ export function IsometricVillage({
     // Painter's Algorithm sort: worldY ascending -> priority -> worldX
     items.sort((a, b) => a.y - b.y || a.priority - b.priority || a.x - b.x);
     return items;
-  }, [layout, viewRect, lettersCount, user.uid, adminProfile, uid, lampHaloId]);
+  }, [layout, lettersCount, user.uid, adminProfile, uid]);
 
   const zoomBy = (factor: number) => {
     sound.tap();
     hapticTap();
-    setSmooth(true);
     setCam((c) => {
       const nextScale = Math.min(MAX_SCALE, Math.max(minScale, c.scale * factor));
       const wx = (viewport.w / 2 - c.x) / c.scale;
@@ -771,15 +814,8 @@ export function IsometricVillage({
             </radialGradient>
           </defs>
 
-          <g
-            style={{
-              transform: `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`,
-              transformOrigin: '0 0',
-              transition: smooth ? 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-              willChange: 'transform',
-            }}
-          >
-            {/* 1. Continuous Full-Bleed Countryside Meadow (no floating island!) */}
+          <g transform={`translate(${cam.x.toFixed(2)} ${cam.y.toFixed(2)}) scale(${cam.scale.toFixed(4)})`}>
+            {/* 1. Continuous Full-Bleed Countryside Meadow + Pre-rendered Static World Bitmap */}
             <rect
               x={layout.bounds.minX - 600}
               y={layout.bounds.minY - 600}
@@ -787,43 +823,16 @@ export function IsometricVillage({
               height={layout.bounds.height + 1200}
               fill={`url(#${meadowGradId})`}
             />
-
-            {/* Soft rolling meadow contour patches for depth */}
-            <ellipse cx="-320" cy="-240" rx="280" ry="180" fill="#9BC472" opacity="0.45" />
-            <ellipse cx="420" cy="20" rx="340" ry="300" fill="#DFD3BC" stroke="#B8A382" stroke-width="4" opacity="0.75" />
-            <ellipse cx="-260" cy="260" rx="300" ry="200" fill="#98C06E" opacity="0.42" />
-
-            {/* 2. Winding Upper-North Diagonal Blue Stream + Shimmering Ripples */}
-            <path d={layout.streamPath} fill="none" stroke="#2d2424" stroke-width="44" stroke-linecap="round" />
-            <path d={layout.streamPath} fill="none" stroke={`url(#${streamGradId})`} stroke-width="38" stroke-linecap="round" />
-            <path d={layout.streamPath} fill="none" stroke="#D1F4FF" stroke-width="3.5" stroke-dasharray="22 28" stroke-linecap="round" class="anim-shimmer" />
-
-            {/* 3. Curved Quadratic Bezier Cobblestone & Dirt Paths */}
-            {layout.roadPaths.map((d, i) => (
-              <g key={`road-${i}`}>
-                <path d={d} fill="none" stroke="#B39B78" stroke-width="44" stroke-linecap="round" />
-                <path d={d} fill="none" stroke="#EAE0CA" stroke-width="34" stroke-linecap="round" />
-                <path d={d} fill="none" stroke="#D7C4A3" stroke-width="22" stroke-dasharray="10 14" stroke-linecap="round" />
-              </g>
-            ))}
-
-            {/* 4. Two Arched Wooden Footbridges crossing the northern stream */}
-            {layout.bridges.map((br, i) => (
-              <g key={`bridge-${i}`} transform={`translate(${br.x} ${br.y}) rotate(${br.angle})`}>
-                <ellipse cx="0" cy="8" rx="36" ry="16" fill="#2d2424" opacity="0.22" />
-                <rect x="-32" y="-18" width="64" height="36" rx="7" fill="#B57D4C" stroke="#2d2424" stroke-width="2" />
-                {[-20, -7, 7, 20].map((px) => (
-                  <line key={px} x1={px} y1="-17" x2={px} y2="17" stroke="#7A4F2B" stroke-width="1.8" />
-                ))}
-                <rect x="-34" y="-21" width="68" height="5" rx="2" fill="#D49A66" stroke="#2d2424" stroke-width="1.5" />
-                <rect x="-34" y="16" width="68" height="5" rx="2" fill="#D49A66" stroke="#2d2424" stroke-width="1.5" />
-              </g>
-            ))}
-
-            {/* 5. Circular Stone-Tiled VILLAGE SQUARE strictly centred at (0, 0) */}
-            <ellipse cx="0" cy="5" rx="184" ry="126" fill="#2d2424" opacity="0.14" />
-            <ellipse cx="0" cy="0" rx="178" ry="120" fill="#E6DAC2" stroke="#8F7A5B" stroke-width="3.5" />
-            <ellipse cx="0" cy="0" rx="140" ry="94" fill="#F0E5CF" stroke="#C5B293" stroke-width="2.2" stroke-dasharray="14 8" />
+            {staticMapUrl && (
+              <image
+                href={staticMapUrl}
+                x={layout.bounds.minX}
+                y={layout.bounds.minY}
+                width={layout.bounds.width}
+                height={layout.bounds.height}
+                pointer-events="none"
+              />
+            )}
             {/* Radial stone tile lines */}
             {[0, 45, 90, 135].map((a) => {
               const r = (a * Math.PI) / 180;
@@ -874,16 +883,149 @@ export function IsometricVillage({
                 })}
               </g>
             ))}
+
+            {/* 8. Unified Top-Layer Captions, Nameplates, Badges & Lane Banners (NEVER covered by houses) */}
+            <g>
+              {/* Home Locator Pulsing Beacon */}
+              {homePos && homePingNonce > 0 && (
+                <g key={homePingNonce} transform={`translate(${homePos.x} ${homePos.y - 16})`} pointer-events="none">
+                  <circle r="48" fill="none" stroke="#FFD23F" stroke-width="4" class="anim-beacon" />
+                  <circle r="66" fill="none" stroke="#42E66B" stroke-width="2.5" opacity="0.8" class="anim-beacon" />
+                </g>
+              )}
+
+              {/* Empty Plot & Fruit House Nameplates */}
+              {layout.plots.map((plot) => {
+                if (!inView(plot.x, plot.y)) return null;
+                return (
+                  <g key={`lbl-${plot.key}`} transform={`translate(${plot.x} ${plot.y})`}>
+                    {plot.resident ? (
+                      <FruitHouseLabel
+                        resident={plot.resident}
+                        isMe={plot.resident.uid === user.uid}
+                        isAdminResident={plot.resident.uid === adminProfile.uid || (plot.resident.uid === user.uid && isAdmin)}
+                        adminRealName={adminProfile.realName}
+                        onActivate={guardTap(() => {
+                          sound.unlock();
+                          sound.tap();
+                          hapticTap();
+                          onTapHouse(plot.resident!, plot.laneName);
+                        })}
+                      />
+                    ) : (
+                      <OpenPlotLabel plotNumber={plot.plotNumber} />
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Community Hall Signboards */}
+              {layout.halls.map((h) => {
+                if (!inView(h.x, h.y)) return null;
+                return (
+                  <g key={`lbl-hall-${h.hall.id}`} transform={`translate(${h.x} ${h.y + 8})`}>
+                    <HallLabel
+                      hall={h.hall}
+                      onActivate={guardTap(() => {
+                        sound.unlock();
+                        sound.pop();
+                        hapticTap();
+                        onTapHall(h.hall);
+                      })}
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Lane Entrance Arch Banners */}
+              {layout.arches.map((arch) => {
+                if (!inView(arch.x, arch.y)) return null;
+                const w = Math.max(84, arch.laneName.length * 5.2 + 22);
+                return (
+                  <g key={`lbl-arch-${arch.laneId}`} transform={`translate(${arch.x} ${arch.y})`} pointer-events="none">
+                    <rect
+                      x={-w / 2}
+                      y="-28"
+                      width={w}
+                      height="18"
+                      rx="6"
+                      fill={arch.badgeColor}
+                      stroke="#2d2424"
+                      stroke-width="1.6"
+                    />
+                    <text x="0" y="-16.5" text-anchor="middle" font-size="7.4" font-weight="900" fill="#FFF8E2">
+                      {arch.laneName}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* admin Standing Avatar Captions */}
+              {inView(ADMIN_POS.x, ADMIN_POS.y) && (
+                <g
+                  transform={`translate(${ADMIN_POS.x} ${ADMIN_POS.y})`}
+                  onClick={guardTap(() => {
+                    sound.unlock();
+                    sound.pop();
+                    hapticTap();
+                    onOpenPostbox();
+                  })}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <g transform="translate(0 15)">
+                    <rect x="-34" y="-8" width="68" height="14" rx="7" fill="#3A1F0D" stroke="#FFD23F" stroke-width="1.3" />
+                    <text x="0" y="2" text-anchor="middle" font-size="7" font-weight="900" fill="#FFD76A">
+                      👑 admin
+                    </text>
+                  </g>
+                  <text x="0" y="-73" text-anchor="middle" font-size="7.5" font-weight="900" fill="#2d2424" stroke="#FFF9F0" stroke-width="2.5" paint-order="stroke">
+                    {adminProfile.realName}
+                  </text>
+                </g>
+              )}
+
+              {/* Pulsing Home Beacon Arrow for 5s when "My Home" is tapped */}
+              {beaconVisible && homePos && (
+                <g transform={`translate(${homePos.x} ${homePos.y - 78})`} class="pointer-events-none">
+                  <g class="animate-bounce">
+                    <path
+                      d="M0 16 L-12 0 H-5 V-18 H5 V0 H12 Z"
+                      fill="#FFD23F"
+                      stroke="#2d2424"
+                      stroke-width="2.2"
+                      stroke-linejoin="round"
+                    />
+                    <rect x="-26" y="-34" width="52" height="14" rx="7" fill="#3A1F0D" stroke="#FFD23F" stroke-width="1.4" />
+                    <text x="0" y="-24.5" text-anchor="middle" font-size="6.8" font-weight="900" fill="#FFD76A">
+                      MY HOME
+                    </text>
+                  </g>
+                </g>
+              )}
+
+              {/* Turf War Caption */}
+              {inView(TURF_POS.x, TURF_POS.y) && (
+                <g
+                  transform={`translate(${TURF_POS.x} ${TURF_POS.y})`}
+                  onClick={guardTap(() => {
+                    sound.pop();
+                    onOpenTurfWar();
+                  })}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <rect x="-28" y="14" width="56" height="14" rx="7" fill="#FFF0E0" stroke="#2d2424" stroke-width="1.3" />
+                  <text x="0" y="23.5" text-anchor="middle" font-size="6.6" font-weight="900" fill="#A84A14">
+                    🏆 TURF WAR
+                  </text>
+                </g>
+              )}
+            </g>
           </g>
         </svg>
       </div>
 
       {/* Floating Frosted Zoom & Fast-Travel HUD Controls (Bottom-Right) */}
-      <div
-        class={`pointer-events-auto absolute right-3 z-20 flex flex-col gap-1.5 ${
-          pollVoted ? 'bottom-3' : 'bottom-20'
-        }`}
-      >
+      <div class="pointer-events-auto absolute bottom-4 right-3 z-20 flex flex-col gap-1.5">
         <button
           type="button"
           onClick={() => zoomBy(1.3)}
@@ -911,17 +1053,30 @@ export function IsometricVillage({
         >
           Fit All
         </button>
-        {myHousePos && (
+        {homePos && (
           <button
             type="button"
             onClick={() => {
-              sound.tap();
-              hapticTap();
-              focusWorld(myHousePos.x, myHousePos.y, 1.35, true);
+              sound.unlock();
+              sound.pop();
+              hapticMedium();
+              focusWorld(homePos.x, homePos.y, 1.38, true);
+              setHomePingNonce(Date.now());
             }}
-            class="rounded-xl border border-[#C99B3B] bg-[#FFF4DC]/95 px-2 py-1.5 text-[9.5px] font-black text-bark shadow-md backdrop-blur-sm active:scale-90"
+            class="flex h-10 w-10 flex-col items-center justify-center rounded-xl border-2 border-[#C99B3B] bg-[#FFE8A3] text-bark shadow-md active:scale-90"
+            aria-label="Locate my house"
+            title="Locate my house"
           >
-            🏡 Me
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H14.5V15h-5v6.5H4.5A1.5 1.5 0 0 1 3 20v-9.5Z"
+                fill="#C95932"
+                stroke="#2d2424"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              />
+              <rect x="9.5" y="15" width="5" height="6.5" rx="0.8" fill="#FFE484" stroke="#2d2424" stroke-width="1.4" />
+            </svg>
           </button>
         )}
         {isAdmin && (
@@ -930,31 +1085,6 @@ export function IsometricVillage({
           </span>
         )}
       </div>
-
-      {/* Floating 9 PM Village Poll Banner */}
-      {!pollVoted && (
-        <div class="pointer-events-auto absolute inset-x-3 bottom-3 z-20">
-          <div class="flex items-center justify-between gap-2 rounded-2xl border-[1.5px] border-[#2d2424]/25 bg-white/95 px-3.5 py-2.5 shadow-lg">
-            <div class="min-w-0">
-              <p class="text-[11px] font-black tracking-wide text-bark">📊 9 PM VILLAGE POLL</p>
-              <p class="truncate text-[11.5px] font-semibold text-bark-soft">
-                Maggi vs Poha? Cast your 3 votes!
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                sound.pop();
-                hapticTap();
-                onOpenPoll();
-              }}
-              class="shrink-0 rounded-xl bg-gradient-to-r from-[#3DA5FF] to-[#B057FF] px-3 py-2 text-[11px] font-extrabold text-white shadow active:scale-95"
-            >
-              VOTE NOW
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

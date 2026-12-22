@@ -11,19 +11,16 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid)).data;
     }
 
-    // Strictly ONE DA ADMIN email
+    // Strictly ONE admin email. KEEP IN SYNC with VITE_ADMIN_EMAIL in .env (rules cannot read env vars).
     function isAdminEmail() {
-      return signedIn() && request.auth.token.email == 'rsvsavithri@gmail.com';
+      return signedIn()
+        && request.auth.token.email == 'rsvsavithri@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
+    // Admin privileges are tied ONLY to the verified admin email, never to a client-writable field.
     function isAdmin() {
-      return isAdminEmail()
-        || (
-          signedIn()
-          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && userData(request.auth.uid).get('role', 'player') == 'admin'
-          && request.auth.token.email == 'rsvsavithri@gmail.com'
-        );
+      return isAdminEmail();
     }
 
     function isAdminUid(uid) {
@@ -31,13 +28,74 @@ service cloud.firestore {
         && userData(uid).get('role', 'player') == 'admin';
     }
 
-    // 10-day streak gate for player-to-player chat
+    // 5-day streak gate for player-to-player chat
     function chatUnlocked(uid) {
-      return userData(uid).get('streak', 0) >= 10;
+      return userData(uid).get('streak', 0) >= 5;
     }
 
     function validText(t) {
       return t is string && t.size() > 0 && t.size() <= 1000;
+    }
+
+    // Blocks names such as "admin", "Admin", "a.d.m.i.n", "ADMIN 2" for everyone except the real admin.
+    function looksLikeAdminName(s) {
+      return s is string && s.lower().matches('.*a[ ._0-9-]*d[ ._0-9-]*m[ ._0-9-]*i[ ._0-9-]*n.*');
+    }
+
+    // IST day number (days since epoch, UTC+5:30) from the SERVER clock
+    function todayNum() {
+      return math.floor((request.time.toMillis() + 19800000) / 86400000);
+    }
+
+    // Daily Village Coins cap shared by games, drops, polls and check-in extras
+    function coinCapPerDay() {
+      return 100;
+    }
+
+    // Validates daily streak check-in on a player's own doc (<= 10 vars per function)
+    function checkInOk() {
+      let n = request.resource.data;
+      let o = resource.data;
+      let oCheck = o.get('lastCheckInDayNum', 0);
+      let nCheck = n.get('lastCheckInDayNum', 0);
+      return (nCheck == oCheck && n.get('streak', 1) == o.get('streak', 1))
+        || (nCheck == todayNum()
+            && oCheck < todayNum()
+            && n.streak == (oCheck == todayNum() - 1 ? o.get('streak', 1) + 1 : 1));
+    }
+
+    // Validates Village Coins & daily cap on a player's own doc (<= 10 vars per function)
+    function economyOk() {
+      let n = request.resource.data;
+      let o = resource.data;
+      let checkedIn = n.get('lastCheckInDayNum', 0) != o.get('lastCheckInDayNum', 0);
+      let prevToday = o.get('coinsDay', 0) == todayNum() ? o.get('coinsToday', 0) : 0;
+      let coinsChanged = n.get('coinsToday', 0) != o.get('coinsToday', 0)
+        || n.get('coinsDay', 0) != o.get('coinsDay', 0);
+      let coinOk = !coinsChanged
+        || (n.get('coinsDay', 0) == todayNum()
+            && n.get('coinsToday', 0) >= prevToday
+            && n.get('coinsToday', 0) <= coinCapPerDay());
+      let coinDelta = coinsChanged ? n.get('coinsToday', 0) - prevToday : 0;
+      return checkInOk() && coinOk
+        && n.get('vibeCoins', 0) - o.get('vibeCoins', 0) == (checkedIn ? 10 : 0) + coinDelta;
+    }
+
+    function validPoll(d) {
+      return d.question is string && d.question.size() >= 3 && d.question.size() <= 200
+        && d.options is list && d.options.size() >= 2 && d.options.size() <= 6
+        && d.isActive is bool
+        && d.createdBy == request.auth.uid
+        && d.createdAt is number
+        && (d.get('closesAt', null) == null || d.closesAt is number);
+    }
+
+    function validScore(d, uid) {
+      return d.keys().hasOnly(['uid', 'score', 'fruitId', 'paletteId', 'displayName', 'updatedAt', 'plays'])
+        && d.uid == uid
+        && d.score is int && d.score >= 0 && d.score <= 1000000
+        && d.displayName is string && d.displayName.size() <= 24
+        && (isAdminEmail() || !looksLikeAdminName(d.displayName));
     }
 
     // ---------- 1-of-1 Fruit + Colour claims (create-once) ----------
@@ -52,31 +110,44 @@ service cloud.firestore {
     // ---------- Public villager profiles ----------
     match /users/{uid} {
       allow read: if signedIn();
+
       allow create: if signedIn()
         && request.auth.uid == uid
         && (
-          request.resource.data.get('role', 'player') == 'player'
+          (request.resource.data.get('role', 'player') == 'player'
+            && request.resource.data.get('isAdmin', false) == false)
           || (isAdminEmail() && request.resource.data.get('role', 'player') == 'admin')
         )
         && request.resource.data.streak == 1
-        && request.resource.data.vibeCoins == 50;
+        && request.resource.data.vibeCoins == 50
+        && request.resource.data.get('coinsToday', 0) == 0
+        && (isAdminEmail() || !looksLikeAdminName(request.resource.data.get('displayName', '')));
+
       allow update: if signedIn() && (
         (
           request.auth.uid == uid
           && (
             isAdminEmail()
-            || !request.resource.data.diff(resource.data).affectedKeys()
-                  .hasAny(['role', 'streak', 'vibeCoins', 'lastCheckInDay', 'uid'])
+            || (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'uid', 'email'])
+              && request.resource.data.get('isAdmin', false) == false
+              && request.resource.data.get('role', 'player') == 'player'
+              && !looksLikeAdminName(request.resource.data.get('displayName', ''))
+              && (!('avatar' in request.resource.data) || !looksLikeAdminName(request.resource.data.avatar.label))
+            )
           )
+          && (isAdminEmail() || economyOk())
           && (!('avatar' in resource.data) || request.resource.data.avatar == resource.data.avatar)
         )
-        // Allow another villager to send a friend request (only touches friendRequests)
+        // Admin has full powers to update any villager profile
+        || isAdminEmail()
+        // Another villager may send a friend request (touches ONLY friendRequests)
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friendRequests'])
       );
-      allow delete: if false;
+      allow delete: if isAdminEmail();
     }
 
-    // ---------- Real name / vibe profile (masked until BOTH players hit 10 days) ----------
+    // ---------- Real name / vibe profile (masked until BOTH players hit 5 days) ----------
     match /private_profiles/{uid} {
       allow read: if signedIn() && (
         request.auth.uid == uid
@@ -87,10 +158,27 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Strictly 1 House per uid ----------
+    match /houses/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      allow delete: if isAdmin();
+    }
+
     // ---------- Residential lanes & colonies ----------
     match /lanes/{laneId} {
       allow read: if signedIn();
       allow create, update: if signedIn();
+      allow delete: if false;
+    }
+
+    // Micro Turf War standings per lane (points only ever grow)
+    match /turf/{laneId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update: if signedIn() && request.resource.data.points >= resource.data.points;
       allow delete: if false;
     }
 
@@ -106,15 +194,24 @@ service cloud.firestore {
           && validText(request.resource.data.text);
         allow update, delete: if isAdmin();
       }
+
+      // Weekly Colony Meeting: one vote doc per villager per week
+      match /meeting_votes/{voteId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && voteId == request.auth.uid;
+        allow delete: if false;
+      }
     }
 
-    // ---------- DA ADMIN public identity ----------
+    // ---------- admin public identity ----------
     match /public/{docId} {
       allow read: if signedIn();
       allow write: if isAdmin() && docId == 'admin';
     }
 
-    // ---------- Postbox letters + always-on DA ADMIN chat ----------
+    // ---------- Postbox letters + always-on admin chat ----------
     match /admin_messages/{msgId} {
       allow read: if isAdmin()
         || (signedIn() && resource.data.threadUid == request.auth.uid);
@@ -151,7 +248,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ---------- Player-to-player DMs (10-day streak gate OR DA ADMIN) ----------
+    // ---------- Player-to-player DMs (10-day streak gate OR admin) ----------
     match /dm_threads/{threadId} {
       allow read: if signedIn()
         && (resource == null || request.auth.uid in resource.data.members);
@@ -188,7 +285,7 @@ service cloud.firestore {
       }
     }
 
-    // ---------- Alias direct_chats/{chatId}/messages/{msgId} per Section 8 ----------
+    // ---------- Alias direct_chats/{chatId}/messages/{msgId} ----------
     match /direct_chats/{chatId}/messages/{msgId} {
       allow read, create: if signedIn()
         && (isAdmin() || chatUnlocked(request.auth.uid))
@@ -210,6 +307,116 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes', 'upvotedBy']);
         allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       }
+
+      // Real Community Hall question answers (1 answer per uid)
+      match /questions/{questionId}/answers/{answerUid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.auth.uid == answerUid
+          && request.resource.data.uid == answerUid
+          && request.resource.data.optionIndex is int
+          && request.resource.data.optionIndex >= 0
+          && request.resource.data.optionIndex < 6;
+        allow delete: if false;
+      }
+
+      // Non-anonymous Group Chat per Community Hall / Club
+      match /chat/{msgId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.senderUid == request.auth.uid
+          && validText(request.resource.data.text);
+        allow update: if false;
+        allow delete: if signedIn() && (isAdmin() || resource.data.senderUid == request.auth.uid);
+      }
+
+      // Community Hall Members (Join / Leave + Member Bar)
+      match /members/{memberUid} {
+        allow read: if signedIn();
+        allow create, update, delete: if signedIn() && (request.auth.uid == memberUid || isAdmin());
+      }
+    }
+
+    // ---------- Per-user in-app notifications & FCM tokens ----------
+    match /users/{uid}/notifications/{notifId} {
+      allow read, update, delete: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['type', 'title', 'body', 'targetId', 'read', 'createdAt'])
+        && request.resource.data.read == false
+        && request.resource.data.title is string
+        && request.resource.data.body is string;
+    }
+
+    match /users/{uid}/fcmTokens/{tokenId} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- Waves between villagers ----------
+    match /waves/{waveId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---------- Per-pair daily Doorstep Drop limits (max 3/day per sender->recipient pair) ----------
+    match /dropLimits/{limitId} {
+      allow read: if signedIn()
+        && (resource == null || resource.data.senderUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.recipientUid is string
+        && request.resource.data.dateKey is string
+        && limitId == request.auth.uid + '_' + request.resource.data.recipientUid + '_' + request.resource.data.dateKey
+        && request.resource.data.count == 1;
+      allow update: if signedIn()
+        && resource.data.senderUid == request.auth.uid
+        && request.resource.data.senderUid == resource.data.senderUid
+        && request.resource.data.recipientUid == resource.data.recipientUid
+        && request.resource.data.dateKey == resource.data.dateKey
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.count <= 3;
+      allow delete: if false;
+    }
+
+    // ---------- Friend Requests & Symmetric Friendships ----------
+    match /friendRequests/{reqId} {
+      allow read: if signedIn() && (
+        resource == null
+        || resource.data.fromUid == request.auth.uid
+        || resource.data.toUid == request.auth.uid
+      );
+      allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.fromUid != request.resource.data.toUid
+        && reqId == request.resource.data.fromUid + '_' + request.resource.data.toUid
+        && request.resource.data.status == 'pending';
+      allow update: if signedIn() && (
+        (resource.data.toUid == request.auth.uid
+          && request.resource.data.status in ['accepted', 'declined'])
+        || (resource.data.fromUid == request.auth.uid
+          && request.resource.data.status == 'pending')
+      );
+      allow delete: if signedIn() && (
+        resource.data.fromUid == request.auth.uid
+        || resource.data.toUid == request.auth.uid
+      );
+    }
+
+    match /friendships/{pairId} {
+      allow read: if signedIn() && (
+        resource == null
+        || request.auth.uid in resource.data.users
+      );
+      allow create: if signedIn()
+        && request.resource.data.users is list
+        && request.resource.data.users.size() == 2
+        && request.auth.uid in request.resource.data.users
+        && request.resource.data.users[0] < request.resource.data.users[1]
+        && pairId == request.resource.data.users[0] + '_' + request.resource.data.users[1];
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid in resource.data.users;
     }
 
     // ---------- Doorstep Drops ----------
@@ -225,11 +432,140 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- 9 PM Daily Village Polls ----------
-    match /polls/{date} {
+    // ---------- Real polls: polls/{pollId} + polls/{pollId}/votes/{uid} ----------
+    match /polls/{pollId} {
       allow read: if signedIn();
-      allow create, update: if signedIn();
+      allow create: if isAdmin() && validPoll(request.resource.data);
+      allow update: if isAdmin() && validPoll(request.resource.data);
       allow delete: if isAdmin();
+
+      match /votes/{voteUid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.auth.uid == voteUid
+          && request.resource.data.keys().hasOnly(['uid', 'optionIndex', 'votedAt'])
+          && request.resource.data.uid == voteUid
+          && request.resource.data.optionIndex is int
+          && request.resource.data.optionIndex >= 0
+          && request.resource.data.optionIndex
+              < get(/databases/$(database)/documents/polls/$(pollId)).data.options.size()
+          && get(/databases/$(database)/documents/polls/$(pollId)).data.isActive == true
+          && (
+            get(/databases/$(database)/documents/polls/$(pollId)).data.get('closesAt', null) == null
+            || get(/databases/$(database)/documents/polls/$(pollId)).data.closesAt > request.time.toMillis()
+          );
+        allow delete: if false;
+      }
+    }
+
+    // ---------- Games Corner leaderboards: gameScores/{gameId}/scores/{uid} ----------
+    match /gameScores/{gameId}/scores/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && gameId in ['fruitDrop', 'postboxRush', 'cottageHop', 'fruit2048', 'arenaClash']
+        && validScore(request.resource.data, uid);
+      // A personal best can only go up (admin can update or delete any score)
+      allow update: if (signedIn()
+        && request.auth.uid == uid
+        && gameId in ['fruitDrop', 'postboxRush', 'cottageHop', 'fruit2048', 'arenaClash']
+        && validScore(request.resource.data, uid)
+        && request.resource.data.score >= resource.data.score)
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Confession Hall (24-hour auto-expiring confessions) ----------
+    match /confessions/{confessionId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 3
+        && request.resource.data.text.size() <= 400;
+      allow update: if isAdmin();
+      allow delete: if signedIn() && (
+        isAdmin()
+        || resource.data.uid == request.auth.uid
+        || resource.data.expiresAt <= request.time.toMillis()
+      );
+    }
+
+    // ---------- Village Museum (artworks & creative posts) ----------
+    match /museumPosts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.title.size() <= 80;
+      allow update: if signedIn() && (
+        isAdmin()
+        || resource.data.uid == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+      );
+      allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+    }
+
+    // ---------- Bird Pond Feeding & Leaderboard ----------
+    match /birdFeeders/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.count is int
+        && request.resource.data.count >= 1
+        && request.resource.data.todayCount is int
+        && request.resource.data.todayCount >= 1
+        && request.resource.data.todayCount <= 5;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Amrita Academic Block (anonymous-by-default academic gossip & pics) ----------
+    match /academicGossip/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 500;
+      allow update: if signedIn() && (
+        isAdmin()
+        || resource.data.uid == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+      );
+      allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+    }
+
+    // ---------- Online Presence for Fighting Rink ----------
+    match /presence/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if isAdmin() || request.auth.uid == uid;
+    }
+
+    // ---------- Fighting Rink 2-Player Arena Matches ----------
+    match /arenaMatches/{matchId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.player1Uid == request.auth.uid;
+      allow update: if signedIn() && (
+        isAdmin()
+        || resource.data.player1Uid == request.auth.uid
+        || resource.data.player2Uid == request.auth.uid
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Dosa & Idly Plate (100% anonymous food pic posts) ----------
+    match /foodPosts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.imageDataUrl is string;
+      allow update: if signedIn() && (
+        isAdmin()
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+      );
+      allow delete: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
     }
   }
 }

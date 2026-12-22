@@ -22,6 +22,10 @@ allprojects {
         google()
         mavenCentral()
     }
+    def localBuildRoot = System.getenv("LOCALAPPDATA")
+    if (localBuildRoot) {
+        buildDir = new File(localBuildRoot, "GradleBuilds/amritasecretvillage/${project.name}")
+    }
 }
 
 task clean(type: Delete) {

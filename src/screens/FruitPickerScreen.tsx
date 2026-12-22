@@ -7,15 +7,21 @@ import {
   makeComboId,
 } from '../data/fruits';
 import { FruitAvatar } from '../svg/FruitAvatar';
+import { AnonymousTwinPoster } from '../svg/AnonymousTwinPoster';
 import { IconBack, IconCheck, IconLock } from '../svg/VillageIcons';
 import type { AvatarClaim, FruitId } from '../types';
+import { isReservedVisibleName } from '../data/admin';
 import { sound } from '../audio/soundEngine';
 import { hapticMedium, hapticSuccess, hapticTap, hapticWarning } from '../utils/haptics';
 
 interface FruitPickerScreenProps {
   claims: Record<string, AvatarClaim>;
   onBack: () => void;
-  onConfirm: (fruitId: FruitId, paletteId: string) => Promise<{ ok: boolean; reason?: string }>;
+  onConfirm: (
+    fruitId: FruitId,
+    paletteId: string,
+    visibleName: string
+  ) => Promise<{ ok: boolean; reason?: string }>;
 }
 
 export function FruitPickerScreen({ claims, onBack, onConfirm }: FruitPickerScreenProps) {
@@ -23,6 +29,10 @@ export function FruitPickerScreen({ claims, onBack, onConfirm }: FruitPickerScre
   const [selectedPalette, setSelectedPalette] = useState<string>('golden');
   const [lockedNote, setLockedNote] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
+  const [visibleName, setVisibleName] = useState('');
+  const cleanName = visibleName.trim().replace(/\s+/g, ' ');
+  const nameReserved = isReservedVisibleName(cleanName);
+  const nameValid = cleanName.length >= 2 && cleanName.length <= 20 && !nameReserved;
 
   const claimedCount = useMemo(() => Object.keys(claims).length, [claims]);
   const availableCount = Math.max(0, TOTAL_COMBOS - claimedCount);
@@ -68,11 +78,19 @@ export function FruitPickerScreen({ claims, onBack, onConfirm }: FruitPickerScre
 
   const handleConfirm = async () => {
     if (claiming || activeClaim) return;
+    if (!nameValid) {
+      sound.locked();
+      hapticWarning();
+      setLockedNote(
+        nameReserved ? 'That name is reserved — pick another!' : 'Enter a visible name (2–20 characters).'
+      );
+      return;
+    }
     sound.unlock();
     hapticMedium();
     setClaiming(true);
     try {
-      const res = await onConfirm(selectedFruit, selectedPalette);
+      const res = await onConfirm(selectedFruit, selectedPalette, cleanName);
       if (res.ok) {
         sound.claimFanfare();
         hapticSuccess();
@@ -121,8 +139,10 @@ export function FruitPickerScreen({ claims, onBack, onConfirm }: FruitPickerScre
         </div>
       </div>
 
-      {/* Scrollable 25-Fruit Grid */}
-      <div class="scroll-y mt-3 flex-1 px-4 pb-2">
+      <div class="scroll-y mt-2 flex-1 px-4 pb-2">
+        <div class="mb-3">
+          <AnonymousTwinPoster />
+        </div>
         <div class="grid grid-cols-3 gap-2.5">
           {FRUITS.map((fruit) => {
             const isSelected = fruit.id === selectedFruit;
@@ -214,6 +234,29 @@ export function FruitPickerScreen({ claims, onBack, onConfirm }: FruitPickerScre
           </p>
         )}
 
+        <div class="mt-2.5">
+          <label class="block text-center text-[12.5px] font-extrabold text-bark" for="visible-name">
+            Your Visible Name
+          </label>
+          <input
+            id="visible-name"
+            type="text"
+            value={visibleName}
+            maxLength={20}
+            autoComplete="off"
+            placeholder="e.g. Asha, Chai Lover…"
+            onInput={(e) => setVisibleName((e.target as HTMLInputElement).value)}
+            class="mt-1 w-full rounded-xl border border-[#E6D6BC] bg-white px-3 py-2 text-center text-[14px] font-bold text-bark outline-none focus:border-[#C99B3B]"
+          />
+          <p class="mt-0.5 text-center text-[10.5px] text-bark-soft">
+            {nameReserved ? (
+              <span class="font-bold text-[#A53127]">That name is reserved — please pick another.</span>
+            ) : (
+              'Permanent once confirmed (cannot be changed or deleted).'
+            )}
+          </p>
+        </div>
+
         <div class="mt-2.5 text-center text-[12px] text-bark-soft">
           {activeClaim ? (
             <span class="font-bold text-[#A53127]">Pick an unlocked colour to continue</span>
@@ -228,7 +271,7 @@ export function FruitPickerScreen({ claims, onBack, onConfirm }: FruitPickerScre
         <button
           type="button"
           onClick={handleConfirm}
-          disabled={claiming || Boolean(activeClaim)}
+          disabled={claiming || Boolean(activeClaim) || !nameValid}
           class="btn-coral mt-2.5 w-full rounded-2xl px-6 py-3 text-[15.5px] font-extrabold text-white disabled:opacity-55"
         >
           {claiming ? 'Locking your 1-of-1 avatar…' : '✨ Confirm Avatar'}

@@ -1,4 +1,4 @@
-import type { HallDef, HallEntry } from '../types';
+import type { HallDef } from '../types';
 
 export const HALL_DISTRICTS = [
   { id: 'south-national', label: 'South & National Music' },
@@ -313,70 +313,10 @@ export const DEFAULT_HALLS: HallDef[] = [
     shortName: 'Exam Panic',
     district: 'pop-campus',
     specialMode: 'exam',
-    enabled: false, // Locked normally; toggled open by DA ADMIN during exams
+    enabled: false, // Locked normally; toggled open by admin during exams
     accent: '#C43B3B',
     roofColor: '#8F2424',
     tagline: 'Emergency notes, all-nighter solidarity & prayers',
     activeVisitors: [],
   },
 ];
-
-export function createSeedHallEntries(): HallEntry[] {
-  const now = Date.now();
-  return [
-    {
-      id: 'he-1',
-      hallId: 'tamil-hall',
-      uid: 'seed-1',
-      fruitId: 'strawberry',
-      paletteId: 'crimson',
-      authorLabel: 'Crimson Strawberry',
-      type: 'song',
-      content: 'Hukum — Anirudh (instant 2 AM energy)',
-      link: 'https://open.spotify.com/search/Hukum%20Anirudh',
-      upvotes: 14,
-      upvotedBy: [],
-      createdAt: now - 3600000 * 2,
-    },
-    {
-      id: 'he-2',
-      hallId: 'malayalam-hall',
-      uid: 'seed-3',
-      fruitId: 'blueberry',
-      paletteId: 'electric-blue',
-      authorLabel: 'Electric Blue Blueberry',
-      type: 'song',
-      content: 'Illuminati — Sushin Shyam (Aavesham)',
-      link: 'https://open.spotify.com/search/Illuminati%20Sushin%20Shyam',
-      upvotes: 19,
-      upvotedBy: [],
-      createdAt: now - 3600000 * 3,
-    },
-    {
-      id: 'he-3',
-      hallId: 'anime-hall',
-      uid: 'seed-2',
-      fruitId: 'watermelon',
-      paletteId: 'watermelon',
-      authorLabel: 'Melon Red Watermelon',
-      type: 'hottake',
-      content: 'Hot take: Mob Psycho 100 has better character arcs than half of Shonen Jump.',
-      upvotes: 11,
-      upvotedBy: [],
-      createdAt: now - 3600000 * 4,
-    },
-    {
-      id: 'he-4',
-      hallId: 'dance-hall',
-      uid: 'seed-4',
-      fruitId: 'banana',
-      paletteId: 'butter',
-      authorLabel: 'Butter Banana',
-      type: 'choreo',
-      content: 'Open freestyle cypher near the amphitheatre steps at 6:30 PM — bring speakers!',
-      upvotes: 9,
-      upvotedBy: [],
-      createdAt: now - 3600000 * 1,
-    },
-  ];
-}

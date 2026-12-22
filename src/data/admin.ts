@@ -1,7 +1,7 @@
 import type { AdminCategory, AdminPublicProfile, UserProfile } from '../types';
 
-/** Player-to-player chat gate. Mirrored in firestore.rules (streak >= 10). */
-export const CHAT_UNLOCK_STREAK = 10;
+/** Player-to-player chat gate. Mirrored in firestore.rules (streak >= 5). */
+export const CHAT_UNLOCK_STREAK = 5;
 
 /** Must match the region in functions/src/index.ts */
 export const FUNCTIONS_REGION = 'asia-south1';
@@ -12,9 +12,17 @@ export const ADMIN_EMAIL = (
   .trim()
   .toLowerCase();
 
+/** Public display name for the admin (shown to all villagers). */
+export const ADMIN_DISPLAY_NAME = 'admin';
+
+/** Villager visible names that impersonate the admin are rejected (case-insensitive, any position). */
+export function isReservedVisibleName(name: string): boolean {
+  return /admin/i.test(name.replace(/[\s._\-0-9]+/g, ''));
+}
+
 export const DEMO_ADMIN_PROFILE: AdminPublicProfile = {
   uid: 'da-admin',
-  realName: (import.meta.env.VITE_ADMIN_DISPLAY_NAME as string | undefined) || 'Village Admin',
+  realName: ADMIN_DISPLAY_NAME,
   fruitId: 'mango',
   paletteId: 'golden',
 };

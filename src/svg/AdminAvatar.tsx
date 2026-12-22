@@ -26,7 +26,7 @@ function Sparkle({ x, y, s = 1, delay = 0 }: { x: number; y: number; s?: number;
   );
 }
 
-/** DA ADMIN: the admin's fruit wearing a HUGE gleaming golden crown. Pure inline SVG. */
+/** admin: the admin's fruit wearing a HUGE gleaming golden crown. Pure inline SVG. */
 export function AdminAvatar({ fruitId, paletteId, size = 64, className = '' }: AdminAvatarProps) {
   const p = getPalette(paletteId);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -39,7 +39,7 @@ export function AdminAvatar({ fruitId, paletteId, size = 64, className = '' }: A
       height={(size * 92) / 64}
       viewBox="0 -28 64 92"
       class={className}
-      aria-label="DA ADMIN"
+      aria-label="admin"
     >
       <defs>
         <linearGradient id={gold} x1="0" y1="0" x2="0" y2="1">

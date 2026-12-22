@@ -1,4 +1,10 @@
-import type { LaneDoc, McqAnswers, VillagerPreview } from '../types';
+import type { LaneDoc, McqAnswers, McqAnswerValue, VillagerPreview } from '../types';
+
+export function normalizeAnswer(val?: McqAnswerValue): string[] {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.filter((x) => typeof x === 'string' && x.length > 0);
+  return val.length > 0 ? [val] : [];
+}
 
 export interface McqOption {
   value: string;
@@ -216,10 +222,21 @@ export const ALL_ARTISTS_DEDUPED: McqOption[] = (() => {
   return out;
 })();
 
-export function getArtistOptionsForGenre(genre?: string, browseAll = false): McqOption[] {
+export function getArtistOptionsForGenre(genre?: McqAnswerValue, browseAll = false): McqOption[] {
   if (browseAll) return ALL_ARTISTS_DEDUPED;
-  if (genre && ARTISTS_BY_GENRE[genre]) return ARTISTS_BY_GENRE[genre];
-  return ARTISTS_BY_GENRE.tamil;
+  const genres = normalizeAnswer(genre);
+  if (genres.length === 0) return ARTISTS_BY_GENRE.tamil;
+  const seen = new Set<string>();
+  const merged: McqOption[] = [];
+  for (const g of genres) {
+    for (const opt of ARTISTS_BY_GENRE[g] ?? []) {
+      if (!seen.has(opt.value)) {
+        seen.add(opt.value);
+        merged.push(opt);
+      }
+    }
+  }
+  return merged.length > 0 ? merged : ARTISTS_BY_GENRE.tamil;
 }
 
 export function matchesOptionQuery(opt: McqOption, rawQuery: string): boolean {
@@ -237,7 +254,7 @@ export function matchesOptionQuery(opt: McqOption, rawQuery: string): boolean {
   return Boolean(opt.aliases?.some((a) => a.toLowerCase().includes(q)));
 }
 
-// Complete 12-Question Onboarding Quiz
+// Complete 8-Question Onboarding Quiz
 export const MCQ_QUESTIONS: McqQuestion[] = [
   {
     key: 'language',
@@ -277,32 +294,6 @@ export const MCQ_QUESTIONS: McqQuestion[] = [
     ),
   },
   {
-    key: 'drink',
-    title: 'Favourite Comfort Drink',
-    subtitle: 'What’s always in your cup?',
-    options: makeOptions(
-      [
-        'Filter Coffee', 'Masala Cutting Chai', 'Cold Coffee', 'Mango Lassi',
-        'Rose Milk', 'Badam Milk', 'Tender Coconut Water', 'Fresh Lime Soda',
-        'Iced Matcha', 'Boba Tea', 'Hot Chocolate', 'Buttermilk / Chaas',
-        'Nimbu Pani', 'Black Coffee / Espresso', 'Energy Drink', 'Plain Water',
-      ],
-      '🥤'
-    ),
-  },
-  {
-    key: 'taste',
-    title: 'Taste Profile',
-    subtitle: 'What flavour hits hardest?',
-    options: makeOptions(
-      [
-        'Extra Spicy', 'Sweet Tooth', 'Cheese & Savoury',
-        'Tangy & Chatpata', 'Mild & Comforting', 'Depends on 2 AM mood',
-      ],
-      '🌶️'
-    ),
-  },
-  {
     key: 'wyrAcademics',
     title: 'Would You Rather — Academics',
     subtitle: 'Pick your ultimate college cheat code.',
@@ -313,32 +304,6 @@ export const MCQ_QUESTIONS: McqQuestion[] = [
         'Open-book exams for life', 'Skip all assignments forever',
       ],
       '📚'
-    ),
-  },
-  {
-    key: 'wyrCampus',
-    title: 'Would You Rather — Campus Life',
-    subtitle: 'One campus upgrade unlocked forever:',
-    options: makeOptions(
-      [
-        'Single AC room forever', 'Free canteen food for a year',
-        '10 Gbps campus Wi-Fi everywhere', 'Infinite food-delivery credits',
-        'Instant teleport from hostel to class', 'Daily free laundry & room cleaning',
-      ],
-      '🏫'
-    ),
-  },
-  {
-    key: 'wyrChaos',
-    title: 'Would You Rather — Chaos Edition',
-    subtitle: 'Which chaos could you actually survive?',
-    options: makeOptions(
-      [
-        'Accidentally reply-all to a faculty email', 'Sing your favourite song on stage',
-        'Sit beside your crush with 1% battery', 'Get locked in the library overnight with friends',
-        'Quit Instagram for a month', 'Swap playlists with the strictest professor',
-      ],
-      '🌪️'
     ),
   },
   {
@@ -482,21 +447,23 @@ export function createSeedLanes(): LaneDoc[] {
   ];
 }
 
-export function getOptionLabel(key: keyof McqAnswers, value?: string, genre?: string): string {
-  if (!value) return '';
+export function getOptionLabel(key: keyof McqAnswers, value?: McqAnswerValue, genre?: McqAnswerValue): string {
+  const vals = normalizeAnswer(value);
+  if (vals.length === 0) return '';
+  const first = vals[0];
   if (key === 'artist') {
-    if (genre && ARTISTS_BY_GENRE[genre]) {
-      const found = ARTISTS_BY_GENRE[genre].find((o) => o.value === value);
+    for (const g of normalizeAnswer(genre)) {
+      const found = ARTISTS_BY_GENRE[g]?.find((o) => o.value === first);
       if (found) return found.label;
     }
-    const any = ALL_ARTISTS_DEDUPED.find((o) => o.value === value);
-    return any?.label ?? value;
+    const any = ALL_ARTISTS_DEDUPED.find((o) => o.value === first);
+    return any?.label ?? first;
   }
   const q = MCQ_QUESTIONS.find((item) => item.key === key);
-  return q?.options.find((o) => o.value === value)?.label ?? value;
+  return q?.options.find((o) => o.value === first)?.label ?? first;
 }
 
-// Higher weight on Q1, Q2, Q3, Q6-Q10, Q11, Q12, Q13
+// Higher weight on Q1, Q2, Q3, Q9, Q10, Q11
 const QUESTION_WEIGHTS: Partial<Record<keyof McqAnswers, number>> = {
   language: 3.5,
   artist: 3.5,
@@ -504,31 +471,46 @@ const QUESTION_WEIGHTS: Partial<Record<keyof McqAnswers, number>> = {
   wyrAcademics: 2.0,
   wyrCampus: 2.0,
   wyrChaos: 2.0,
-  wyrSuperpower: 2.0,
-  wyrFood: 2.5,
   weekend: 2.8,
   archetype: 3.0,
   watchVibe: 2.5,
 };
 
+/**
+ * Weighted overlap / Jaccard similarity across multi-select answers against each lane's vibeCounts.
+ * Higher score = more neighbours in this lane share the player's exact selected tastes.
+ */
 export function scoreLaneMatch(lane: LaneDoc, answers: McqAnswers): number {
   let score = 0;
-  const foodVal = answers.food || answers.fuel || '';
+  const foodVals = normalizeAnswer(answers.food).length > 0
+    ? normalizeAnswer(answers.food)
+    : normalizeAnswer(answers.fuel);
+
   for (const q of MCQ_QUESTIONS) {
-    const val = q.key === 'food' ? foodVal : answers[q.key];
-    if (!val) continue;
+    const vals = q.key === 'food' ? foodVals : normalizeAnswer(answers[q.key]);
+    if (vals.length === 0) continue;
     const w = QUESTION_WEIGHTS[q.key] ?? 1.2;
-    const count = lane.vibeCounts[q.key]?.[val] ?? 0;
-    score += count * w;
+    const bucket = lane.vibeCounts[q.key] ?? {};
+    const totalInBucket = Object.values(bucket).reduce((a, b) => a + b, 0);
+    if (totalInBucket === 0) continue;
+
+    let overlap = 0;
+    for (const v of vals) {
+      overlap += bucket[v] ?? 0;
+    }
+    // Normalized overlap scaled by resident count so both match quality & cluster density count
+    score += (overlap / Math.sqrt(vals.length)) * w;
   }
   return score;
 }
 
 export function buildSharedTags(answers: McqAnswers): string[] {
-  const foodVal = answers.food || answers.fuel;
+  const foodVals = normalizeAnswer(answers.food).length > 0
+    ? normalizeAnswer(answers.food)
+    : normalizeAnswer(answers.fuel);
   const tags = [
     getOptionLabel('artist', answers.artist, answers.language),
-    getOptionLabel('food', foodVal),
+    getOptionLabel('food', foodVals),
     getOptionLabel('archetype', answers.archetype),
     getOptionLabel('watchVibe', answers.watchVibe),
     getOptionLabel('weekend', answers.weekend),
@@ -541,34 +523,47 @@ export function pickBestOrNewLane(
   answers: McqAnswers,
   user: VillagerPreview
 ): { lane: LaneDoc; isNew: boolean; updatedLanes: LaneDoc[] } {
-  const openLanes = lanes.filter((l) => l.houseCount < Math.max(16, l.maxHouses));
-  let bestLane: LaneDoc | null = null;
-  let bestScore = -1;
+  const blockCapacity = 46;
+  const openLanes = lanes.filter((l) => l.houseCount < Math.max(blockCapacity, l.maxHouses));
+  const scored = openLanes.map((lane) => ({
+    lane,
+    score: scoreLaneMatch(lane, answers),
+  }));
+  const bestScore = scored.reduce((m, item) => Math.max(m, item.score), 0);
 
-  for (const lane of openLanes) {
-    const s = scoreLaneMatch(lane, answers);
-    if (s > bestScore) {
-      bestScore = s;
-      bestLane = lane;
-    }
+  let bestLane: LaneDoc | null = null;
+  if (scored.length > 0) {
+    // Pick randomly among the top taste-matched lanes (or among all open lanes when no scores exist yet)
+    const pool =
+      bestScore > 0
+        ? scored.filter((item) => item.score >= bestScore * 0.9).map((item) => item.lane)
+        : openLanes;
+    bestLane = pool[Math.floor(Math.random() * pool.length)] ?? null;
   }
 
-  const foodVal = answers.food || answers.fuel || 'maggi-classic-masala-cheese';
+  const foodVals = normalizeAnswer(answers.food).length > 0
+    ? normalizeAnswer(answers.food)
+    : normalizeAnswer(answers.fuel);
+  const primaryFood = foodVals[0] ?? 'maggi-classic-masala-cheese';
 
-  if (!bestLane || bestScore < 2) {
-    const baseName = FOOD_LANE_NAMES[foodVal] ?? 'Delulu Indie Street';
+  // If no open lane exists, create a new lane; otherwise place in the taste-matched lane
+  if (!bestLane) {
+    const baseName = FOOD_LANE_NAMES[primaryFood] ?? 'Delulu Indie Street';
     const count = lanes.filter((l) => l.name.startsWith(baseName)).length;
     const laneName = count > 0 ? `${baseName} ${count + 1}` : baseName;
     const vibeCounts: Record<string, Record<string, number>> = {};
     for (const q of MCQ_QUESTIONS) {
-      const val = q.key === 'food' ? foodVal : answers[q.key];
-      if (val) vibeCounts[q.key] = { [val]: 1 };
+      const vals = q.key === 'food' ? foodVals : normalizeAnswer(answers[q.key]);
+      if (vals.length > 0) {
+        vibeCounts[q.key] = {};
+        for (const v of vals) vibeCounts[q.key][v] = 1;
+      }
     }
     const newLane: LaneDoc = {
       id: `lane-${Date.now().toString(36)}`,
       name: laneName,
       themeTag: `${getOptionLabel('language', answers.language)} • ${getOptionLabel('archetype', answers.archetype)}`,
-      maxHouses: 18,
+      maxHouses: blockCapacity,
       houseCount: 1,
       vibeCounts,
       residents: [{ ...user, houseIndex: 0 }],
@@ -577,18 +572,25 @@ export function pickBestOrNewLane(
     return { lane: newLane, isNew: true, updatedLanes: [...lanes, newLane] };
   }
 
+  const cap = Math.max(blockCapacity, bestLane.maxHouses);
   const used = new Set(bestLane.residents.map((r) => r.houseIndex));
-  let nextHouseIndex = 0;
-  while (used.has(nextHouseIndex) && nextHouseIndex < Math.max(18, bestLane.maxHouses)) {
-    nextHouseIndex += 1;
+  const freeIndices: number[] = [];
+  for (let idx = 0; idx < cap; idx++) {
+    if (!used.has(idx)) freeIndices.push(idx);
   }
+  const nextHouseIndex =
+    freeIndices.length > 0
+      ? freeIndices[Math.floor(Math.random() * freeIndices.length)]
+      : bestLane.residents.length;
 
   const nextCounts: Record<string, Record<string, number>> = { ...bestLane.vibeCounts };
   for (const q of MCQ_QUESTIONS) {
-    const val = q.key === 'food' ? foodVal : answers[q.key];
-    if (!val) continue;
+    const vals = q.key === 'food' ? foodVals : normalizeAnswer(answers[q.key]);
+    if (vals.length === 0) continue;
     const bucket = { ...(nextCounts[q.key] ?? {}) };
-    bucket[val] = (bucket[val] ?? 0) + 1;
+    for (const v of vals) {
+      bucket[v] = (bucket[v] ?? 0) + 1;
+    }
     nextCounts[q.key] = bucket;
   }
 

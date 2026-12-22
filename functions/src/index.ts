@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
@@ -9,10 +9,44 @@ initializeApp();
 const db = getFirestore();
 const fcm = getMessaging();
 const REGION = 'asia-south1';
+const ANDROID_CHANNEL_ID = 'village_alerts';
 
 function istDayKey(offsetDays = 0): string {
   const ist = new Date(Date.now() + 5.5 * 3600000 + offsetDays * 86400000);
   return ist.toISOString().slice(0, 10);
+}
+
+async function getUserTokens(uid: string): Promise<string[]> {
+  const snap = await db.doc(`users/${uid}`).get();
+  if (!snap.exists) return [];
+  const user = snap.data() as {
+    fcmToken?: string;
+    fcmTokens?: string[];
+    notificationsEnabled?: boolean;
+  };
+  if (!user.notificationsEnabled) return [];
+  const set = new Set<string>();
+  if (user.fcmToken) set.add(user.fcmToken);
+  if (Array.isArray(user.fcmTokens)) {
+    for (const t of user.fcmTokens) if (t) set.add(t);
+  }
+  // Also include subcollection tokens if present
+  const sub = await db.collection(`users/${uid}/fcmTokens`).get().catch(() => null);
+  sub?.forEach((d) => set.add(d.id));
+  return Array.from(set);
+}
+
+async function pruneInvalidTokens(uid: string, badTokens: string[]): Promise<void> {
+  if (badTokens.length === 0) return;
+  const userRef = db.doc(`users/${uid}`);
+  await userRef
+    .update({
+      fcmTokens: FieldValue.arrayRemove(...badTokens),
+    })
+    .catch(() => {});
+  await Promise.all(
+    badTokens.map((t) => db.doc(`users/${uid}/fcmTokens/${t}`).delete().catch(() => {}))
+  );
 }
 
 async function sendPushToUser(
@@ -21,18 +55,35 @@ async function sendPushToUser(
   body: string,
   data?: Record<string, string>
 ): Promise<void> {
-  const snap = await db.doc(`users/${uid}`).get();
-  if (!snap.exists) return;
-  const user = snap.data() as { fcmToken?: string; notificationsEnabled?: boolean };
-  if (!user.notificationsEnabled || !user.fcmToken) return;
+  const tokens = await getUserTokens(uid);
+  if (tokens.length === 0) return;
 
-  await fcm
-    .send({
-      token: user.fcmToken,
+  const res = await fcm
+    .sendEachForMulticast({
+      tokens,
       notification: { title, body },
+      android: {
+        priority: 'high',
+        notification: { channelId: ANDROID_CHANNEL_ID, sound: 'default' },
+      },
       data,
     })
-    .catch(() => {});
+    .catch(() => null);
+
+  if (!res) return;
+  const bad: string[] = [];
+  res.responses.forEach((r, idx) => {
+    if (!r.success) {
+      const code = r.error?.code;
+      if (
+        code === 'messaging/registration-token-not-registered' ||
+        code === 'messaging/invalid-registration-token'
+      ) {
+        bad.push(tokens[idx]);
+      }
+    }
+  });
+  await pruneInvalidTokens(uid, bad);
 }
 
 /** Server-authoritative daily streak check-in (+10 Vibe Coins & Day 10 Chat Unlock alert). */
@@ -63,7 +114,7 @@ export const dailyCheckIn = onCall({ region: REGION }, async (req) => {
 
     const nextStreak = data.lastCheckInDay === yesterday ? currentStreak + 1 : 1;
     const nextCoins = currentCoins + 10;
-    const unlockedNow = currentStreak < 10 && nextStreak >= 10;
+    const unlockedNow = currentStreak < 5 && nextStreak >= 5;
 
     tx.update(userRef, {
       streak: nextStreak,
@@ -78,16 +129,16 @@ export const dailyCheckIn = onCall({ region: REGION }, async (req) => {
   if (result.unlockedNow) {
     await sendPushToUser(
       uid,
-      '🔓 10-Day Streak Reached!',
+      '🔓 5-Day Streak Reached!',
       'Player-to-player direct chat is now unlocked. Go say hi to your neighbours!',
-      { type: 'chat_unlocked' }
+      { type: 'chat_unlocked', targetId: uid }
     );
   }
 
   return { streak: result.streak, vibeCoins: result.vibeCoins, changed: result.changed };
 });
 
-/** Push notifications for DA ADMIN replies and incoming player letters. */
+/** Push notifications for admin replies and incoming player notes/letters. */
 export const onAdminMessageCreated = onDocumentCreated(
   { document: 'admin_messages/{msgId}', region: REGION },
   async (event) => {
@@ -104,9 +155,9 @@ export const onAdminMessageCreated = onDocumentCreated(
     if (msg.direction === 'to_player' && msg.threadUid) {
       await sendPushToUser(
         msg.threadUid,
-        '👑 DA ADMIN replied!',
+        '👑 admin replied!',
         msg.text.slice(0, 120),
-        { type: 'admin_reply' }
+        { type: 'note', targetId: event.params.msgId }
       );
       return;
     }
@@ -119,14 +170,14 @@ export const onAdminMessageCreated = onDocumentCreated(
           adminUid,
           `📮 New ${msg.category} in Postbox`,
           msg.text.slice(0, 120),
-          { type: 'admin_inbox' }
+          { type: 'admin_inbox', targetId: event.params.msgId }
         );
       }
     }
   }
 );
 
-/** Push notification to villagers when DA ADMIN posts a Noticeboard update. */
+/** Push notification to villagers when admin posts a Noticeboard note. */
 export const onNoticeboardCreated = onDocumentCreated(
   { document: 'noticeboard/{postId}', region: REGION },
   async (event) => {
@@ -139,9 +190,15 @@ export const onNoticeboardCreated = onDocumentCreated(
       .limit(500)
       .get();
 
-    const tokens = usersSnap.docs
-      .map((d) => (d.data() as { fcmToken?: string }).fcmToken)
-      .filter((t): t is string => Boolean(t));
+    const tokenSet = new Set<string>();
+    usersSnap.docs.forEach((d) => {
+      const data = d.data() as { fcmToken?: string; fcmTokens?: string[] };
+      if (data.fcmToken) tokenSet.add(data.fcmToken);
+      if (Array.isArray(data.fcmTokens)) {
+        data.fcmTokens.forEach((t) => t && tokenSet.add(t));
+      }
+    });
+    const tokens = Array.from(tokenSet);
 
     if (tokens.length === 0) return;
 
@@ -152,13 +209,17 @@ export const onNoticeboardCreated = onDocumentCreated(
           title: `📌 ${post.title}`,
           body: (post.body ?? '').slice(0, 120),
         },
-        data: { type: 'noticeboard' },
+        android: {
+          priority: 'high',
+          notification: { channelId: ANDROID_CHANNEL_ID, sound: 'default' },
+        },
+        data: { type: 'note', targetId: event.params.postId },
       })
       .catch(() => {});
   }
 );
 
-/** Push notification for unlocked player-to-player DMs. */
+/** Push notification for direct chat messages. */
 export const onDmMessageCreated = onDocumentCreated(
   { document: 'dm_threads/{threadId}/messages/{messageId}', region: REGION },
   async (event) => {
@@ -174,12 +235,12 @@ export const onDmMessageCreated = onDocumentCreated(
       recipient,
       '💬 New Village Message',
       msg.text.slice(0, 120),
-      { type: 'dm', threadId: event.params.threadId }
+      { type: 'dm', targetId: msg.senderUid }
     );
   }
 );
 
-/** Push notification when a neighbour leaves a Doorstep Drop on your lawn. */
+/** Push notification when a neighbour leaves a Gift / Doorstep Drop on your lawn. */
 export const onDoorstepDropCreated = onDocumentCreated(
   { document: 'doorstep_drops/{dropId}', region: REGION },
   async (event) => {
@@ -190,26 +251,50 @@ export const onDoorstepDropCreated = onDocumentCreated(
 
     await sendPushToUser(
       drop.toUid,
-      `🎁 Doorstep Drop from ${drop.fromLabel ?? 'a neighbour'}!`,
+      `🎁 Gift from ${drop.fromLabel ?? 'a neighbour'}!`,
       drop.note ? drop.note.slice(0, 120) : `Left a ${drop.item ?? 'gift'} on your lawn.`,
-      { type: 'doorstep_drop' }
+      { type: 'gift', targetId: event.params.dropId }
     );
   }
 );
 
-/** Push notification when the 9 PM Daily Village Poll goes live. */
+/** Push notification when a villager receives a Friend Request. */
+export const onFriendRequestCreated = onDocumentCreated(
+  { document: 'friendRequests/{reqId}', region: REGION },
+  async (event) => {
+    const req = event.data?.data() as
+      | { toUid?: string; fromUid?: string; fromLabel?: string }
+      | undefined;
+    if (!req?.toUid || !req.fromUid) return;
+
+    await sendPushToUser(
+      req.toUid,
+      '💌 New Friend Request!',
+      `${req.fromLabel ?? 'A neighbour'} wants to be friends in the village.`,
+      { type: 'friend_request', targetId: req.fromUid }
+    );
+  }
+);
+
+/** Push notification when a new Village Poll goes live. */
 export const onDailyPollCreated = onDocumentCreated(
-  { document: 'polls/{date}', region: REGION },
-  async () => {
+  { document: 'polls/{pollId}', region: REGION },
+  async (event) => {
     const usersSnap = await db
       .collection('users')
       .where('notificationsEnabled', '==', true)
       .limit(500)
       .get();
 
-    const tokens = usersSnap.docs
-      .map((d) => (d.data() as { fcmToken?: string }).fcmToken)
-      .filter((t): t is string => Boolean(t));
+    const tokenSet = new Set<string>();
+    usersSnap.docs.forEach((d) => {
+      const data = d.data() as { fcmToken?: string; fcmTokens?: string[] };
+      if (data.fcmToken) tokenSet.add(data.fcmToken);
+      if (Array.isArray(data.fcmTokens)) {
+        data.fcmTokens.forEach((t) => t && tokenSet.add(t));
+      }
+    });
+    const tokens = Array.from(tokenSet);
 
     if (tokens.length === 0) return;
 
@@ -217,11 +302,64 @@ export const onDailyPollCreated = onDocumentCreated(
       .sendEachForMulticast({
         tokens,
         notification: {
-          title: '📊 9 PM Village Poll is Live!',
-          body: 'Cast your 3 quick campus votes before midnight — don’t become the lane Imposter!',
+          title: '📊 New Village Poll',
+          body: 'answer this new poll',
         },
-        data: { type: 'daily_poll' },
+        android: {
+          priority: 'high',
+          notification: { channelId: ANDROID_CHANNEL_ID, sound: 'default' },
+        },
+        data: { type: 'daily_poll', targetId: event.params.pollId },
       })
       .catch(() => {});
+  }
+);
+
+/** Push notification when someone invites you to Online Arena while app is closed. */
+export const onArenaMatchCreated = onDocumentCreated(
+  { document: 'arenaMatches/{matchId}', region: REGION },
+  async (event) => {
+    const m = event.data?.data() as
+      | { player2Uid?: string; player1Name?: string; status?: string }
+      | undefined;
+    if (!m?.player2Uid || m.status !== 'pending') return;
+
+    await sendPushToUser(
+      m.player2Uid,
+      '🥊 Online Arena Challenge!',
+      `${m.player1Name ?? 'A villager'} invited you to a 2-player duel!`,
+      { type: 'arena', targetId: event.params.matchId }
+    );
+  }
+);
+
+/** Push notification to joined club members when a new Group Chat message arrives. */
+export const onHallChatCreated = onDocumentCreated(
+  { document: 'halls/{hallId}/chat/{msgId}', region: REGION },
+  async (event) => {
+    const msg = event.data?.data() as
+      | { senderUid?: string; senderName?: string; text?: string }
+      | undefined;
+    if (!msg?.senderUid || !msg.text) return;
+
+    const membersSnap = await db
+      .collection(`halls/${event.params.hallId}/members`)
+      .limit(200)
+      .get();
+
+    const recipients = membersSnap.docs
+      .map((d) => d.id)
+      .filter((uid) => uid !== msg.senderUid);
+
+    await Promise.all(
+      recipients.map((uid) =>
+        sendPushToUser(
+          uid,
+          `💬 ${msg.senderName ?? 'Club Member'} in Club Chat`,
+          msg.text!.slice(0, 120),
+          { type: 'hall', targetId: event.params.hallId }
+        )
+      )
+    );
   }
 );

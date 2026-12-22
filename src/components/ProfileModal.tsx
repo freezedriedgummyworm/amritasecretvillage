@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { FruitAvatar } from '../svg/FruitAvatar';
 import { AdminAvatar } from '../svg/AdminAvatar';
 import { DropItemSvg } from '../svg/DropItemSvg';
@@ -6,8 +6,11 @@ import { AdminBadge } from './AdminBits';
 import { IconBell, IconCoin, IconFlame, IconLock } from '../svg/VillageIcons';
 import { CHAT_UNLOCK_STREAK, hasChatUnlocked, timeAgo } from '../data/admin';
 import { buildSharedTags } from '../data/questions';
+import { findResidentPos } from '../data/worldLayout';
 import { getLoopsState } from '../services/villageLoops';
+import { fetchTotalGameScore } from '../services/games';
 import { requestAndRegisterPush } from '../services/notifications';
+import { updateUserProfileDetails } from '../services/auth';
 import { sound } from '../audio/soundEngine';
 import { hapticSuccess, hapticTap } from '../utils/haptics';
 import type { LaneDoc, UserProfile, VillagerPreview } from '../types';
@@ -22,6 +25,8 @@ interface ProfileModalProps {
   onAcceptRequest: (fromUid: string) => Promise<void>;
   onDeclineRequest: (fromUid: string) => Promise<void>;
   onUserUpdate: (u: UserProfile) => void;
+  onOpenHandbook?: () => void;
+  onOpenTwin?: () => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -35,13 +40,79 @@ export function ProfileModal({
   onAcceptRequest,
   onDeclineRequest,
   onUserUpdate,
+  onOpenHandbook,
+  onOpenTwin,
   onNotify,
 }: ProfileModalProps) {
   const [enablingPush, setEnablingPush] = useState(false);
+  const [gameTotal, setGameTotal] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState(user.displayName);
+  const [editBio, setEditBio] = useState(user.bio ?? '');
+  const [editTags, setEditTags] = useState<string[]>(
+    user.vibeTags && user.vibeTags.length > 0
+      ? user.vibeTags
+      : user.mcqAnswers
+      ? buildSharedTags(user.mcqAnswers)
+      : []
+  );
+  const [newTagInput, setNewTagInput] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const myHousePos = findResidentPos(lanes, user.uid, []);
+
+  useEffect(() => {
+    setEditName(user.displayName);
+    setEditBio(user.bio ?? '');
+    setEditTags(
+      user.vibeTags && user.vibeTags.length > 0
+        ? user.vibeTags
+        : user.mcqAnswers
+        ? buildSharedTags(user.mcqAnswers)
+        : []
+    );
+  }, [user.uid, user.displayName, user.bio, user.vibeTags]);
+
+  useEffect(() => {
+    fetchTotalGameScore(user.uid)
+      .then((res) => setGameTotal(res.total))
+      .catch(() => setGameTotal(0));
+  }, [user.uid]);
 
   const streakShown = Math.min(user.streak, CHAT_UNLOCK_STREAK);
   const unlocked = hasChatUnlocked(user.streak) || isAdmin;
-  const vibeTags = user.mcqAnswers ? buildSharedTags(user.mcqAnswers) : ['Campus Explorer', 'Village Newbie', 'Night Owl'];
+  const vibeTags =
+    user.vibeTags && user.vibeTags.length > 0
+      ? user.vibeTags
+      : user.mcqAnswers
+      ? buildSharedTags(user.mcqAnswers)
+      : ['Campus Explorer', 'Village Newbie', 'Night Owl'];
+
+  const handleSaveProfile = async () => {
+    sound.tap();
+    setSavingProfile(true);
+    try {
+      const updated = await updateUserProfileDetails(
+        user,
+        { displayName: editName, vibeTags: editTags, bio: editBio },
+        lanes
+      );
+      onUserUpdate(updated);
+      setEditing(false);
+      hapticSuccess();
+      onNotify('Profile updated!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not save profile.', 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleAddTag = () => {
+    const t = newTagInput.trim().slice(0, 24);
+    if (!t || editTags.length >= 6 || editTags.includes(t)) return;
+    setEditTags([...editTags, t]);
+    setNewTagInput('');
+  };
 
   // Resolve friend objects across all lanes
   const friendIds = new Set(user.friends ?? []);
@@ -109,16 +180,129 @@ export function ProfileModal({
                 </div>
               ))}
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <h3 class="truncate text-[17px] font-extrabold text-bark">{user.displayName}</h3>
-                {isAdmin && <AdminBadge small />}
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <h3 class="truncate text-[17px] font-extrabold text-bark">{user.displayName}</h3>
+                  {isAdmin && <AdminBadge small />}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.tap();
+                    hapticTap();
+                    setEditing((v) => !v);
+                  }}
+                  class="rounded-full border border-[#D8C5A0] bg-white px-2.5 py-0.5 text-[10.5px] font-extrabold text-bark active:scale-95"
+                >
+                  {editing ? 'Cancel' : '✏️ Edit'}
+                </button>
               </div>
               <p class="text-[12px] font-bold text-[#A56F26]">{user.avatar?.label ?? 'Fruit Villager'}</p>
               <p class="mt-0.5 text-[11.5px] font-semibold text-bark-soft">
-                📍 {user.laneName ?? 'Village Square'} • House #{(user.houseIndex ?? 0) + 1}
+                {myHousePos
+                  ? `📍 ${myHousePos.laneName} • (${myHousePos.x}, ${myHousePos.y})`
+                  : 'Not placed yet — take quiz'}
               </p>
             </div>
           </div>
+
+          {user.bio && !editing && (
+            <p class="mt-2.5 rounded-xl border border-[#E6DBC6] bg-white/80 px-3 py-2 text-[12px] font-medium text-bark">
+              {user.bio}
+            </p>
+          )}
+
+          {editing && (
+            <div class="mt-3 space-y-2.5 rounded-xl border border-[#D8C5A0] bg-white/95 p-3">
+              {!isAdmin && (
+                <div>
+                  <label class="text-[10.5px] font-extrabold uppercase tracking-wider text-bark-soft">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={editName}
+                    onInput={(e) => setEditName((e.target as HTMLInputElement).value)}
+                    placeholder="Your villager nickname"
+                    class="mt-1 w-full rounded-lg border border-[#D8C5A0] bg-[#FFFDF8] px-2.5 py-1.5 text-[12.5px] font-bold text-bark outline-none focus:border-[#E2A93B]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label class="text-[10.5px] font-extrabold uppercase tracking-wider text-bark-soft">
+                  About Me / Description
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={240}
+                  value={editBio}
+                  onInput={(e) => setEditBio((e.target as HTMLTextAreaElement).value)}
+                  placeholder="Write a short note about yourself..."
+                  class="mt-1 w-full resize-none rounded-lg border border-[#D8C5A0] bg-[#FFFDF8] px-2.5 py-1.5 text-[12px] font-medium text-bark outline-none focus:border-[#E2A93B]"
+                />
+              </div>
+
+              <div>
+                <label class="text-[10.5px] font-extrabold uppercase tracking-wider text-bark-soft">
+                  Vibe Tags ({editTags.length}/6)
+                </label>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  {editTags.map((t) => (
+                    <span
+                      key={t}
+                      class="inline-flex items-center gap-1 rounded-full border border-[#D8C5A0] bg-[#FAF3E4] px-2 py-0.5 text-[10.5px] font-bold text-bark"
+                    >
+                      {t}
+                      <button
+                        type="button"
+                        onClick={() => setEditTags(editTags.filter((x) => x !== t))}
+                        class="text-[#B43D2C] font-black"
+                        aria-label={`Remove ${t}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                {editTags.length < 6 && (
+                  <div class="mt-1.5 flex gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={newTagInput}
+                      onInput={(e) => setNewTagInput((e.target as HTMLInputElement).value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddTag();
+                        }
+                      }}
+                      placeholder="Add tag (e.g. Night Owl)"
+                      class="min-w-0 flex-1 rounded-lg border border-[#D8C5A0] bg-[#FFFDF8] px-2.5 py-1 text-[11.5px] font-medium text-bark outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddTag}
+                      class="rounded-lg border border-[#C99B3B] bg-[#FFE8A3] px-2.5 py-1 text-[11px] font-extrabold text-bark active:scale-95"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={handleSaveProfile}
+                class="btn-golden w-full rounded-xl py-2 text-[12.5px] font-extrabold text-white disabled:opacity-60"
+              >
+                {savingProfile ? 'Saving...' : 'Save Profile'}
+              </button>
+            </div>
+          )}
 
           {/* Top 3 Vibe Tags */}
           <div class="mt-3 flex flex-wrap gap-1.5">
@@ -132,29 +316,83 @@ export function ProfileModal({
             ))}
           </div>
 
-          {/* Streak + Coins + 10-Day Chat Bar */}
-          <div class="mt-3 grid grid-cols-2 gap-2">
-            <div class="flex items-center gap-2 rounded-xl bg-white/90 px-3 py-2 shadow-sm">
-              <IconFlame size={18} />
+          <div class="mt-2.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sound.pop();
+                hapticTap();
+                onVisitHouse(user.laneId ?? '', user.uid);
+              }}
+              class="rounded-xl border border-[#C99B3B] bg-[#FFE8A3] py-2 text-[12px] font-extrabold text-bark active:scale-95"
+            >
+              🏠 Go to Home
+            </button>
+            {onOpenHandbook && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  hapticTap();
+                  onClose();
+                  onOpenHandbook();
+                }}
+                class="rounded-xl border border-[#D8C5A0] bg-white py-2 text-[12px] font-extrabold text-bark active:scale-95"
+              >
+                📖 Handbook
+              </button>
+            )}
+            {onOpenTwin && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.pop();
+                  hapticTap();
+                  onClose();
+                  onOpenTwin();
+                }}
+                class="col-span-2 rounded-xl border-2 border-[#2d2424] bg-[#EFE4FF] py-2 text-[12px] font-black text-[#4B2680] active:scale-95"
+              >
+                👯 View My Village Twin (7d Unlock)
+              </button>
+            )}
+          </div>
+
+          {/* Streak + Coins + Total Game Score */}
+          <div class="mt-3 grid grid-cols-3 gap-2">
+            <div class="flex items-center gap-1.5 rounded-xl bg-white/90 px-2.5 py-2 shadow-sm">
+              <IconFlame size={16} />
               <div>
-                <p class="text-[10px] font-bold text-bark-soft">Streak</p>
-                <p class="text-[14px] font-black text-[#C24C0D]">Day {user.streak}</p>
+                <p class="text-[9.5px] font-bold text-bark-soft">Streak</p>
+                <p class="text-[13px] font-black text-[#C24C0D]">Day {user.streak}</p>
               </div>
             </div>
-            <div class="flex items-center gap-2 rounded-xl bg-white/90 px-3 py-2 shadow-sm">
-              <IconCoin size={18} />
+            <div class="flex items-center gap-1.5 rounded-xl bg-white/90 px-2.5 py-2 shadow-sm">
+              <IconCoin size={16} />
               <div>
-                <p class="text-[10px] font-bold text-bark-soft">Vibe Coins</p>
-                <p class="text-[14px] font-black text-[#9A6708]">{user.vibeCoins}</p>
+                <p class="text-[9.5px] font-bold text-bark-soft">Coins</p>
+                <p class="text-[13px] font-black text-[#9A6708]">{user.vibeCoins}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 rounded-xl bg-white/90 px-2.5 py-2 shadow-sm">
+              <span class="text-[14px]">🎮</span>
+              <div>
+                <p class="text-[9.5px] font-bold text-bark-soft">Games</p>
+                <p class="text-[13px] font-black text-[#8A5BD6]">
+                  {gameTotal === null ? '…' : gameTotal.toLocaleString()}
+                </p>
               </div>
             </div>
           </div>
 
           <div class="mt-3">
             <div class="flex items-center justify-between text-[11px] font-extrabold text-bark">
-              <span>{unlocked ? '🔓 1-on-1 Direct Chat Unlocked' : '🔒 10-Day Direct Chat Unlock'}</span>
+              <span>{unlocked ? '🔓 1-on-1 Direct Chat Unlocked' : '🔒 5-Day Direct Chat Unlock'}</span>
               <span>{streakShown}/{CHAT_UNLOCK_STREAK}</span>
             </div>
+            <p class="mt-0.5 text-[10px] font-semibold text-bark-soft">
+              Two players must interact 5 days in a row to chat with each other.
+            </p>
             <div class="mt-1 h-2.5 overflow-hidden rounded-full bg-white/80">
               <div
                 class="h-full rounded-full bg-gradient-to-r from-[#FFB347] to-[#FF6A3D]"

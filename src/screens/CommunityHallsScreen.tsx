@@ -4,14 +4,28 @@ import {
   addCustomHall,
   addHallEntry,
   getLoopsState,
+  subscribeHallEntries,
   subscribeLoops,
   toggleHallEnabled,
   toggleHallEntryUpvote,
 } from '../services/villageLoops';
+import {
+  deleteHallChatMessage,
+  joinCommunityHall,
+  leaveCommunityHall,
+  markHallChatRead,
+  sendHallChatMessage,
+  subscribeHallChat,
+  subscribeHallMembers,
+  subscribeUnreadHallsMap,
+  type HallChatMessage,
+  type HallMember,
+} from '../services/hallChat';
 import { FruitAvatar } from '../svg/FruitAvatar';
 import { AdminAvatar } from '../svg/AdminAvatar';
 import { AdminBadge } from '../components/AdminBits';
 import { BottomSheet, ScreenHeader } from '../components/Ui';
+import { HallQuestionCard } from '../components/HallQuestionCard';
 import { IconLock } from '../svg/VillageIcons';
 import { timeAgo } from '../data/admin';
 import { sound } from '../audio/soundEngine';
@@ -36,15 +50,46 @@ export function CommunityHallsScreen({
   const [, setTick] = useState(0);
   const [district, setDistrict] = useState<HallDistrict>('south-national');
   const [activeHallId, setActiveHallId] = useState<string | null>(initialHallId);
+  const [hallTab, setHallTab] = useState<'chat' | 'board'>('chat');
+  const [chatMessages, setChatMessages] = useState<HallChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
+  const [members, setMembers] = useState<HallMember[]>([]);
+  const [joining, setJoining] = useState(false);
+  const [unreadByHall, setUnreadByHall] = useState<Record<string, boolean>>({});
   const [postText, setPostText] = useState('');
   const [postLink, setPostLink] = useState('');
-  const [animePollVote, setAnimePollVote] = useState<'a' | 'b' | null>(null);
   const [showAddHall, setShowAddHall] = useState(false);
   const [newHallName, setNewHallName] = useState('');
   const [newHallTagline, setNewHallTagline] = useState('');
   const [newHallJukebox, setNewHallJukebox] = useState(true);
 
   useEffect(() => subscribeLoops(() => setTick((t) => t + 1)), []);
+
+  useEffect(() => {
+    return subscribeUnreadHallsMap(user.uid, user.joinedHalls ?? [], setUnreadByHall);
+  }, [user.uid, (user.joinedHalls ?? []).join(',')]);
+
+  useEffect(() => {
+    if (!activeHallId) return;
+    const unsubEntries = subscribeHallEntries(activeHallId);
+    const unsubChat = subscribeHallChat(
+      activeHallId,
+      (msgs) => {
+        setChatMessages(msgs);
+        if (hallTab === 'chat') {
+          markHallChatRead(user.uid, activeHallId);
+        }
+      },
+      (err) => onNotify(err.message, 'error')
+    );
+    const unsubMembers = subscribeHallMembers(activeHallId, setMembers);
+    return () => {
+      unsubEntries();
+      unsubChat();
+      unsubMembers();
+    };
+  }, [activeHallId, hallTab]);
 
   const state = getLoopsState();
   const visibleHalls = state.halls.filter((h) => h.district === district);
@@ -55,7 +100,7 @@ export function CommunityHallsScreen({
     if (!hall.enabled && !isAdmin) {
       sound.locked();
       hapticWarning();
-      onNotify(`${hall.name} is currently locked. DA ADMIN opens it during exams!`, 'info');
+      onNotify(`${hall.name} is currently locked. admin opens it during exams!`, 'info');
       return;
     }
     sound.pop();
@@ -92,11 +137,66 @@ export function CommunityHallsScreen({
     onNotify('Brand-new Community Hall opened in Culture Plaza!', 'success');
   };
 
+  const handleSendChat = async (e: Event) => {
+    e.preventDefault();
+    if (!activeHall || !chatInput.trim() || !user.avatar || sendingChat) return;
+    setSendingChat(true);
+    try {
+      await sendHallChatMessage({
+        hallId: activeHall.id,
+        senderUid: user.uid,
+        senderName: user.displayName,
+        fruitId: user.avatar.fruitId,
+        paletteId: user.avatar.paletteId,
+        isAdmin,
+        text: chatInput,
+      });
+      setChatInput('');
+      sound.pop();
+      hapticTap();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not send message.', 'error');
+    } finally {
+      setSendingChat(false);
+    }
+  };
+
   // ---------- Hall Interior View ----------
   if (activeHall) {
+    const isMember =
+      (user.joinedHalls ?? []).includes(activeHall.id) ||
+      members.some((m) => m.uid === user.uid);
+
     const entries = state.hallEntries
       .filter((e) => e.hallId === activeHall.id)
       .sort((a, b) => b.upvotes - a.upvotes || b.createdAt - a.createdAt);
+
+    const handleJoin = async () => {
+      setJoining(true);
+      try {
+        await joinCommunityHall(activeHall.id, user);
+        sound.claimFanfare();
+        hapticSuccess();
+        onNotify(`Joined ${activeHall.shortName}!`, 'success');
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : 'Could not join community.', 'error');
+      } finally {
+        setJoining(false);
+      }
+    };
+
+    const handleLeave = async () => {
+      setJoining(true);
+      try {
+        await leaveCommunityHall(activeHall.id, user);
+        sound.tap();
+        onNotify(`Left ${activeHall.shortName}.`, 'info');
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : 'Could not leave community.', 'error');
+      } finally {
+        setJoining(false);
+      }
+    };
 
     return (
       <div class="flex h-full flex-col bg-cream">
@@ -117,7 +217,7 @@ export function CommunityHallsScreen({
                 type="button"
                 onClick={() => {
                   toggleHallEnabled(activeHall.id);
-                  onNotify(activeHall.enabled ? 'Hall locked by DA ADMIN' : 'Hall unlocked by DA ADMIN!', 'info');
+                  onNotify(activeHall.enabled ? 'Hall locked by admin' : 'Hall unlocked by admin!', 'info');
                 }}
                 class="rounded-full bg-[#3A1F0D] px-2.5 py-1 text-[10px] font-extrabold text-[#FFD76A]"
               >
@@ -127,42 +227,180 @@ export function CommunityHallsScreen({
           }
         />
 
-        <div class="scroll-y flex-1 space-y-3 px-4 pb-6">
-          {/* Special hall widgets */}
-          {activeHall.specialMode === 'anime' && (
-            <div class="rounded-2xl border border-[#C6BCF2] bg-[#F3F0FF] p-3">
-              <p class="text-[11px] font-black uppercase tracking-wider text-[#5B4BC2]">
-                ⚔️ Weekly 1v1 Character Poll
-              </p>
-              <p class="mt-0.5 text-[13px] font-extrabold text-bark">Who wins in a campus exam hall?</p>
-              <div class="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.select();
-                    setAnimePollVote('a');
-                  }}
-                  class={`rounded-xl border-2 px-3 py-2 text-[12px] font-extrabold ${
-                    animePollVote === 'a' ? 'border-[#5B4BC2] bg-[#5B4BC2] text-white' : 'border-[#D5CDF7] bg-white text-bark'
-                  }`}
+        {/* Member Bar for every community */}
+        <div class="flex items-center gap-2 border-b border-[#E6D9C3] bg-[#FFFDF8] px-4 py-2">
+          <span class="shrink-0 rounded-full border border-[#D8C5A0] bg-[#FAF3E4] px-2.5 py-0.5 text-[10.5px] font-black text-bark">
+            👥 {members.length} {members.length === 1 ? 'Member' : 'Members'}
+          </span>
+          <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" style={{ touchAction: 'pan-x' }}>
+            {members.length === 0 ? (
+              <span class="text-[11px] font-semibold text-bark-soft">Be the first to join!</span>
+            ) : (
+              members.map((mem) => (
+                <div
+                  key={mem.uid}
+                  class="flex shrink-0 items-center gap-1 rounded-full border border-[#E6DBC6] bg-white py-0.5 pl-1 pr-2"
                 >
-                  Gojo Satoru {animePollVote ? '(58%)' : ''}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.select();
-                    setAnimePollVote('b');
-                  }}
-                  class={`rounded-xl border-2 px-3 py-2 text-[12px] font-extrabold ${
-                    animePollVote === 'b' ? 'border-[#5B4BC2] bg-[#5B4BC2] text-white' : 'border-[#D5CDF7] bg-white text-bark'
-                  }`}
-                >
-                  L (Death Note) {animePollVote ? '(42%)' : ''}
-                </button>
-              </div>
-            </div>
+                  <FruitAvatar fruitId={mem.fruitId} paletteId={mem.paletteId} size={18} />
+                  <span class="text-[10.5px] font-bold text-bark">{mem.displayName}</span>
+                </div>
+              ))
+            )}
+          </div>
+          {isMember && (
+            <button
+              type="button"
+              disabled={joining}
+              onClick={handleLeave}
+              class="shrink-0 rounded-full border border-[#E2B8AE] bg-[#FFF2EE] px-2.5 py-0.5 text-[10px] font-extrabold text-[#9A2A22]"
+            >
+              Leave
+            </button>
           )}
+        </div>
+
+        {!isMember ? (
+          <div class="flex flex-1 flex-col items-center justify-center px-6 text-center">
+            <div class="w-full max-w-[320px] rounded-3xl border-2 border-[#2d2424] bg-white p-6 shadow-card">
+              <p class="text-[32px]">🏛️</p>
+              <h3 class="mt-2 text-[17px] font-black text-bark">Join {activeHall.shortName}</h3>
+              <p class="mt-1.5 text-[12.5px] font-medium leading-relaxed text-bark-soft">
+                Join this community to access its non-anonymous Group Chat, Hall Board, Jukebox, and Questions!
+              </p>
+              <button
+                type="button"
+                disabled={joining}
+                onClick={handleJoin}
+                class="btn-golden mt-4 w-full rounded-2xl py-3 text-[13.5px] font-black text-white disabled:opacity-60"
+              >
+                {joining ? 'Joining...' : '+ Join Community'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+        {/* Hall Tab Switcher: Non-Anonymous Group Chat vs Hall Board */}
+        <div class="flex gap-2 border-b border-[#E6D9C3] bg-white px-4 py-2">
+          <button
+            type="button"
+            onClick={() => {
+              sound.tap();
+              hapticTap();
+              setHallTab('chat');
+            }}
+            class={`flex-1 rounded-xl border-2 py-1.5 text-[12px] font-extrabold ${
+              hallTab === 'chat'
+                ? 'border-[#2d2424] bg-[#FFE8A3] text-bark'
+                : 'border-[#E6D9C3] bg-[#FFFDF9] text-bark-soft'
+            }`}
+          >
+            💬 Group Chat ({chatMessages.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.tap();
+              hapticTap();
+              setHallTab('board');
+            }}
+            class={`flex-1 rounded-xl border-2 py-1.5 text-[12px] font-extrabold ${
+              hallTab === 'board'
+                ? 'border-[#2d2424] bg-[#FFE8A3] text-bark'
+                : 'border-[#E6D9C3] bg-[#FFFDF9] text-bark-soft'
+            }`}
+          >
+            📋 Hall Board &amp; Qs
+          </button>
+        </div>
+
+        {hallTab === 'chat' ? (
+          <>
+            <div class="scroll-y flex-1 space-y-2.5 px-4 py-3">
+              <div class="rounded-xl border border-[#E6D9C3] bg-white/80 px-3 py-1.5 text-center text-[11px] font-bold text-bark-soft">
+                Non-anonymous club group chat • Posting as <span class="font-extrabold text-bark">{user.displayName}</span>
+              </div>
+              {chatMessages.length === 0 ? (
+                <div class="rounded-2xl border border-dashed border-[#D6C5A7] bg-white/70 p-6 text-center text-[12.5px] font-semibold text-bark-soft">
+                  No messages in {activeHall.shortName} group chat yet — say hi!
+                </div>
+              ) : (
+                chatMessages.map((m) => {
+                  const isMine = m.senderUid === user.uid;
+                  return (
+                    <div
+                      key={m.id}
+                      class={`flex items-start gap-2.5 rounded-2xl border p-2.5 ${
+                        isMine ? 'border-[#E2BE68] bg-[#FFF8E4]' : 'border-[#E6D9C3] bg-white'
+                      }`}
+                    >
+                      {m.isAdmin ? (
+                        <AdminAvatar fruitId={m.fruitId} paletteId={m.paletteId} size={34} />
+                      ) : (
+                        <FruitAvatar fruitId={m.fruitId} paletteId={m.paletteId} size={34} />
+                      )}
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="flex items-center gap-1.5">
+                            <span class="truncate text-[12px] font-extrabold text-bark">
+                              {m.senderName}
+                            </span>
+                            {m.isAdmin && <AdminBadge small />}
+                          </div>
+                          <span class="shrink-0 text-[10px] font-semibold text-bark-soft">
+                            {timeAgo(m.createdAt)}
+                          </span>
+                        </div>
+                        <p class="mt-0.5 whitespace-pre-wrap text-[12.5px] font-medium text-bark">
+                          {m.text}
+                        </p>
+                        {(isMine || isAdmin) && (
+                          <div class="mt-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => deleteHallChatMessage(activeHall.id, m.id)}
+                              class="text-[10px] font-bold text-[#9A2A22]"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <form
+              onSubmit={handleSendChat}
+              class="flex items-center gap-2 border-t border-[#E6D9C3] bg-white px-3 py-2.5"
+            >
+              <input
+                type="text"
+                maxLength={500}
+                value={chatInput}
+                onInput={(e) => setChatInput((e.target as HTMLInputElement).value)}
+                placeholder={`Message ${activeHall.shortName} as ${user.displayName}...`}
+                class="min-w-0 flex-1 rounded-xl border border-[#D8C5A0] bg-[#FFFDF8] px-3 py-2 text-[12.5px] text-bark outline-none focus:border-[#E2A93B]"
+              />
+              <button
+                type="submit"
+                disabled={sendingChat || !chatInput.trim()}
+                class="btn-golden shrink-0 rounded-xl px-4 py-2 text-[12px] font-extrabold text-white disabled:opacity-50"
+              >
+                Send
+              </button>
+            </form>
+          </>
+        ) : (
+        <div class="scroll-y flex-1 space-y-3 px-4 pb-6">
+          {/* Randomized Hall Question with 100% real Firestore percentages */}
+          <HallQuestionCard
+            hallId={activeHall.id}
+            uid={user.uid}
+            accent={activeHall.accent}
+            onNotify={onNotify}
+          />
 
           {activeHall.specialMode === 'dance' && (
             <div class="rounded-2xl border border-[#EAB8DF] bg-[#FFF0FA] p-3">
@@ -270,6 +508,9 @@ export function CommunityHallsScreen({
             })
           )}
         </div>
+        )}
+        </>
+        )}
       </div>
     );
   }
@@ -337,7 +578,15 @@ export function CommunityHallsScreen({
               <div class="mt-1">
                 <div class="flex items-start justify-between gap-1">
                   <p class="text-[13px] font-extrabold leading-tight text-bark">{hall.shortName}</p>
-                  {!hall.enabled && <IconLock size={14} color="#8A7666" />}
+                  <div class="flex items-center gap-1">
+                    {unreadByHall[hall.id] && (
+                      <span
+                        class="h-2.5 w-2.5 shrink-0 rounded-full bg-[#EC1E79] ring-2 ring-white"
+                        aria-label="Unread group chat messages"
+                      />
+                    )}
+                    {!hall.enabled && <IconLock size={14} color="#8A7666" />}
+                  </div>
                 </div>
                 <p class="mt-1 line-clamp-2 text-[10.5px] leading-snug text-bark-soft">
                   {hall.tagline}
@@ -370,7 +619,7 @@ export function CommunityHallsScreen({
         </div>
       </div>
 
-      {/* DA ADMIN: Create New Community Hall Sheet */}
+      {/* admin: Create New Community Hall Sheet */}
       <BottomSheet open={showAddHall} onClose={() => setShowAddHall(false)} title="Create New Community Hall">
         <div class="space-y-2.5 pb-2">
           <input

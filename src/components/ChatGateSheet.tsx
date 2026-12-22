@@ -32,7 +32,7 @@ export function ChatGateSheet({ neighbour, myStreak, theirStreak, onClose, onOpe
         {!meUnlocked ? (
           <>
             <p class="mt-3 max-w-[290px] text-[13.5px] font-bold leading-snug text-bark">
-              Keep your streak going! Direct chat unlocks at 10 days (Current: {current}/10).
+              Two players must interact {CHAT_UNLOCK_STREAK} days in a row to chat with each other (Current: {current}/{CHAT_UNLOCK_STREAK}).
             </p>
             <div class="mt-3 w-full max-w-[300px]">
               <div class="h-3.5 w-full overflow-hidden rounded-full border border-[#E3CDA4] bg-[#F1E6D2]">
@@ -51,22 +51,21 @@ export function ChatGateSheet({ neighbour, myStreak, theirStreak, onClose, onOpe
           </>
         ) : (
           <p class="mt-3 max-w-[290px] text-[13px] font-bold leading-snug text-bark">
-            You&apos;re unlocked! 🎉 {neighbour.displayName} is at {Math.min(theirStreak, 10)}/10 — direct chat
-            opens as soon as they hit a 10-day streak too.
+            You&apos;re unlocked! 🎉 {neighbour.displayName} is at {Math.min(theirStreak, CHAT_UNLOCK_STREAK)}/{CHAT_UNLOCK_STREAK} — two players must interact {CHAT_UNLOCK_STREAK} days in a row to chat with each other.
           </p>
         )}
 
         <div class="mt-4 w-full rounded-2xl border border-[#F4BDD6] bg-[#FFF0F6] p-3 text-left">
-          <p class="text-[12px] font-extrabold text-[#A0215E]">DA ADMIN is always open 📮</p>
+          <p class="text-[12px] font-extrabold text-[#A0215E]">admin is always open 📮</p>
           <p class="mt-0.5 text-[11px] text-bark-soft">
-            Even on Day 1 you can chat directly with DA ADMIN via the Giant Hot Pink Postbox.
+            Even on Day 1 you can chat directly with admin via the Giant Hot Pink Postbox.
           </p>
           <button
             type="button"
             onClick={onOpenAdminChat}
             class="mt-2 w-full rounded-xl bg-hot-pink px-3 py-2 text-[12.5px] font-extrabold text-white active:scale-[0.98]"
           >
-            Chat with DA ADMIN
+            Chat with admin
           </button>
         </div>
 

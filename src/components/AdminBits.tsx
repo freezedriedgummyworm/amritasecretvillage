@@ -12,12 +12,12 @@ export function AdminBadge({ small = false }: { small?: boolean }) {
       }`}
     >
       <MiniCrown size={small ? 9 : 12} />
-      DA ADMIN
+      admin
     </span>
   );
 }
 
-/** Crowned avatar + REAL NAME (never masked) + glowing DA ADMIN badge. */
+/** Crowned avatar + REAL NAME (never masked) + glowing admin badge. */
 export function AdminIdentity({
   profile,
   avatarSize = 44,

@@ -96,7 +96,7 @@ export function GiantPostboxGroup({
       />
       <path d="M -3.5 -160 C -3.5 -163.5 -1 -164.5 0 -164.5" stroke="#EAFFED" stroke-width="1.6" fill="none" stroke-linecap="round" />
 
-      {/* Dark-pink collar + bold white TALK TO ADMIN header */}
+      {/* Dark-pink collar + bold white CONTACT ADMIN header */}
       <path
         d="M -35 -114 C -16 -108 16 -108 35 -114 L 35 -97 C 16 -91 -16 -91 -35 -97 Z"
         fill="#990A4B"
@@ -107,12 +107,12 @@ export function GiantPostboxGroup({
         x="0"
         y="-102"
         text-anchor="middle"
-        font-size="8.6"
+        font-size="8.2"
         font-weight="900"
         fill="#FFFFFF"
-        letter-spacing="0.4"
+        letter-spacing="0.3"
       >
-        TALK TO ADMIN
+        CONTACT ADMIN
       </text>
 
       {/* Recessed bright neon-yellow mail slot (#fde047) */}

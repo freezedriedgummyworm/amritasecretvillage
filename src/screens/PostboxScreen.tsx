@@ -19,8 +19,8 @@ interface PostboxScreenProps {
 }
 
 /**
- * Non-admin Postbox view: players ONLY get the option to send a message to DA ADMIN
- * (plus see replies DA ADMIN sent back to them).
+ * Non-admin Postbox view: players ONLY get the option to send a message to admin
+ * (plus see replies admin sent back to them).
  */
 export function PostboxScreen({ user, adminProfile, onClose, onNotify }: PostboxScreenProps) {
   const [thread, setThread] = useState<AdminMessage[]>([]);
@@ -48,7 +48,7 @@ export function PostboxScreen({ user, adminProfile, onClose, onNotify }: Postbox
       window.setTimeout(() => {
         setFlying(false);
         setMessage('');
-        onNotify('Message sent to DA ADMIN ✉️', 'success');
+        onNotify('Message sent to admin ✉️', 'success');
       }, 850);
     } catch {
       onNotify('Could not send message. Please try again.', 'error');
@@ -63,14 +63,14 @@ export function PostboxScreen({ user, adminProfile, onClose, onNotify }: Postbox
         onBack={onClose}
         title={
           <div>
-            <p class="text-[15px] font-extrabold text-[#A0215E]">Send Message to DA ADMIN</p>
+            <p class="text-[15px] font-extrabold text-[#A0215E]">Send Message to admin</p>
             <p class="text-[10.5px] font-semibold text-bark-soft">Giant Hot Pink Postbox • Always Open</p>
           </div>
         }
       />
 
       <div class="mx-4 mb-2 rounded-2xl border border-[#F4C6DA] bg-white px-3 py-2 shadow-card">
-        <AdminIdentity profile={adminProfile} avatarSize={40} compact subtitle="Direct line to DA ADMIN" />
+        <AdminIdentity profile={adminProfile} avatarSize={40} compact subtitle="Direct line to admin" />
       </div>
 
       <div class="scroll-y flex-1 px-4 pb-6">
@@ -107,7 +107,7 @@ export function PostboxScreen({ user, adminProfile, onClose, onNotify }: Postbox
             onInput={(e) => setMessage((e.currentTarget as HTMLTextAreaElement).value)}
             maxLength={300}
             rows={4}
-            placeholder="Write your message to DA ADMIN…"
+            placeholder="Write your message to admin…"
             class="w-full resize-none bg-transparent font-serif text-[14px] leading-relaxed text-bark outline-none placeholder:text-[#B79F82]"
           />
           <p class="text-right text-[10px] text-bark-soft">{message.length}/300</p>
@@ -150,10 +150,10 @@ export function PostboxScreen({ user, adminProfile, onClose, onNotify }: Postbox
           disabled={!message.trim() || sending || flying}
           class="mt-3 w-full rounded-2xl bg-hot-pink px-6 py-3.5 text-[15px] font-extrabold text-white shadow-[0_4px_0_#A81B57] active:translate-y-0.5 disabled:opacity-50"
         >
-          {sending ? 'Sending…' : '✉️ Send Message to DA ADMIN'}
+          {sending ? 'Sending…' : '✉️ Send Message to admin'}
         </button>
 
-        {/* Your Sent Messages & DA ADMIN Replies */}
+        {/* Your Sent Messages & admin Replies */}
         {thread.length > 0 && (
           <div class="mt-5 space-y-2.5 border-t border-[#F1D2E2] pt-3">
             <p class="text-[11.5px] font-extrabold text-bark">Your Messages & Replies</p>

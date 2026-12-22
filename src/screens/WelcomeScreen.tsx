@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { VillageBackdrop } from '../svg/VillageBackdrop';
+import { AnonymousTwinPoster } from '../svg/AnonymousTwinPoster';
 import {
   IconFruitTrio,
   IconHall,
@@ -38,8 +39,10 @@ export function WelcomeScreen({ authError, onStartAuth }: WelcomeScreenProps) {
     <div class="relative flex h-full w-full flex-col items-center justify-between overflow-hidden px-5 safe-pt safe-pb">
       <VillageBackdrop />
 
-      {/* Pinned tilted parchment note */}
-      <div class="relative z-10 mt-5 flex w-full max-w-[360px] flex-1 flex-col justify-center">
+      {/* Scrollable Pinned Note + Huge Anonymous Twin Poster */}
+      <div class="scroll-y relative z-10 mt-3 flex w-full max-w-[360px] flex-1 flex-col gap-3 pb-2">
+        <AnonymousTwinPoster />
+
         <div class="parchment-note anim-pop-note relative rounded-[6px] px-5 pb-5 pt-7 text-bark">
           <div class="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2">
             <IconThumbtack size={38} />
@@ -89,9 +92,9 @@ export function WelcomeScreen({ authError, onStartAuth }: WelcomeScreenProps) {
                 <IconHall size={38} />
               </div>
               <div class="text-[12px] leading-snug">
-                <p class="font-extrabold text-bark">• Community Halls</p>
+                <p class="font-extrabold text-bark">• Community Halls &amp; Group Chats</p>
                 <p class="text-bark-soft">
-                  Hang out in halls for Anime, Dance, Music, and Languages from across India.
+                  Join clubs for Anime, Dance, Music, and Languages — with live non-anonymous group chats inside every community!
                 </p>
               </div>
             </li>
@@ -101,7 +104,7 @@ export function WelcomeScreen({ authError, onStartAuth }: WelcomeScreenProps) {
                 <IconPostbox size={38} />
               </div>
               <div class="text-[12px] leading-snug">
-                <p class="font-extrabold text-bark">• Talk to DA ADMIN Anytime</p>
+                <p class="font-extrabold text-bark">• Contact admin Anytime</p>
                 <p class="text-bark-soft">
                   Tap the Giant Hot Pink Postbox to suggest changes you want or ask to create brand-new communities!
                 </p>
@@ -123,6 +126,10 @@ export function WelcomeScreen({ authError, onStartAuth }: WelcomeScreenProps) {
               'Firebase keys missing in .env — add your Firebase config to enable Google (Gmail) Sign-In.'}
           </div>
         )}
+
+        <div class="mb-2.5 w-full rounded-xl border border-[#DFC99B] bg-[#FFF8E6]/95 px-3 py-2 text-center text-[11px] font-bold text-bark shadow-sm">
+          Note: Once your account is created, you cannot delete your account or change your name.
+        </div>
 
         <button
           type="button"

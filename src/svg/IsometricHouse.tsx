@@ -475,6 +475,7 @@ interface FruitHouseGroupProps {
   isMe: boolean;
   isAdminResident: boolean;
   adminRealName?: string;
+  hideLabel?: boolean;
   onActivate?: () => void;
 }
 
@@ -488,15 +489,11 @@ export function FruitHouseGroup({
   isMe,
   isAdminResident,
   adminRealName,
+  hideLabel = false,
   onActivate,
 }: FruitHouseGroupProps) {
   const palette = getPalette(resident.paletteId);
   const vibe = detectLaneVibe(laneName);
-  const label = isMe
-    ? 'YOU'
-    : isAdminResident
-    ? `${adminRealName ?? 'Admin'} 👑`
-    : resident.displayName.split(' ').slice(-1)[0];
 
   return (
     <g
@@ -564,6 +561,45 @@ export function FruitHouseGroup({
         </g>
       )}
 
+      {!hideLabel && (
+        <FruitHouseLabel
+          resident={resident}
+          isMe={isMe}
+          isAdminResident={isAdminResident}
+          adminRealName={adminRealName}
+        />
+      )}
+    </g>
+  );
+}
+
+/** Top-layer nameplate + status badges so captions are never covered by neighbouring roofs */
+export function FruitHouseLabel({
+  resident,
+  isMe,
+  isAdminResident,
+  adminRealName,
+  onActivate,
+}: {
+  resident: VillagerPreview;
+  isMe: boolean;
+  isAdminResident: boolean;
+  adminRealName?: string;
+  onActivate?: () => void;
+}) {
+  const label = isMe
+    ? '🏠 YOU'
+    : isAdminResident
+    ? `${adminRealName ?? 'Admin'} 👑`
+    : resident.displayName.split(' ').slice(-1)[0];
+
+  const pillW = Math.max(50, label.length * 6.8 + 20);
+
+  return (
+    <g
+      onClick={onActivate}
+      style={{ cursor: onActivate ? 'pointer' : 'default' }}
+    >
       {/* IMPOSTER or PRADHAN floating roof badge */}
       {resident.isImposter && (
         <g transform="translate(0 -82)">
@@ -582,17 +618,17 @@ export function FruitHouseGroup({
         </g>
       )}
 
-      {/* Crisp padded pill nameplate (zero clipping) */}
+      {/* Crisp padded pill nameplate (always on top, zero clipping) */}
       <g transform="translate(0 18)">
         <rect
-          x={-Math.max(24, label.length * 3.4 + 10)}
+          x={-pillW / 2}
           y="-8"
-          width={Math.max(48, label.length * 6.8 + 20)}
+          width={pillW}
           height="15"
           rx="7.5"
           fill={isMe ? '#FFE484' : '#FFFDF7'}
-          stroke="#2d2424"
-          stroke-width="1.3"
+          stroke={isMe ? '#9A5B08' : '#2d2424'}
+          stroke-width={isMe ? '1.6' : '1.3'}
         />
         <text x="0" y="2.2" text-anchor="middle" font-size="7.8" font-weight="900" fill="#4B2E1E">
           {label}
@@ -603,7 +639,13 @@ export function FruitHouseGroup({
 }
 
 /** Grey, unlit, unclaimed house anchored at ground-contact (0, 0) — stays grey until a student logs in & claims it */
-export function OpenPlotGroup({ plotNumber }: { plotNumber: number }) {
+export function OpenPlotGroup({
+  plotNumber,
+  hideLabel = false,
+}: {
+  plotNumber: number;
+  hideLabel?: boolean;
+}) {
   return (
     <g aria-label={`Unclaimed House #${plotNumber}`}>
       {/* Soft shadow + muted lawn */}
@@ -619,13 +661,19 @@ export function OpenPlotGroup({ plotNumber }: { plotNumber: number }) {
       <rect x="10" y="-33" width="10" height="10" rx="2" fill="#6B7280" stroke="#4B5563" stroke-width="1.2" />
       {/* Unclaimed grey wooden door */}
       <path d="M-6 -2 V-18 A6 6 0 0 1 6 -18 V-2 Z" fill="#6B7280" stroke="#4B5563" stroke-width="1.3" />
-      {/* Subtle pill tag */}
-      <g transform="translate(0 15)">
-        <rect x="-26" y="-7" width="52" height="13" rx="6.5" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.1" />
-        <text x="0" y="2" text-anchor="middle" font-size="6.4" font-weight="800" fill="#4B5563">
-          #{plotNumber} Empty
-        </text>
-      </g>
+      {!hideLabel && <OpenPlotLabel plotNumber={plotNumber} />}
+    </g>
+  );
+}
+
+/** Top-layer label for unclaimed plots */
+export function OpenPlotLabel({ plotNumber }: { plotNumber: number }) {
+  return (
+    <g transform="translate(0 15)" pointer-events="none">
+      <rect x="-26" y="-7" width="52" height="13" rx="6.5" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.1" />
+      <text x="0" y="2" text-anchor="middle" font-size="6.4" font-weight="800" fill="#4B5563">
+        #{plotNumber} Empty
+      </text>
     </g>
   );
 }

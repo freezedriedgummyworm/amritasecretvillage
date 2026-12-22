@@ -1,4 +1,4 @@
-import type { DailyPollDoc, DropItemId, PollQuestion } from '../types';
+import type { DropItemId } from '../types';
 
 export interface DropItemDef {
   id: DropItemId;
@@ -38,40 +38,3 @@ export const AUTO_LANE_NAMES = [
   'Chai & Biscuit Lane',
   '8 AM Bunkers Alley',
 ];
-
-export function createTodayPoll(): DailyPollDoc {
-  const today = new Date().toISOString().slice(0, 10);
-  const questions: PollQuestion[] = [
-    {
-      id: 'q1',
-      prompt: 'Midnight hostel hunger hits. What saves you?',
-      optionA: '2 AM Maggi',
-      optionB: 'Warm Poha / Bun Maska',
-      colonyVotesA: 9,
-      colonyVotesB: 3,
-      collegeVotesA: 142,
-      collegeVotesB: 88,
-    },
-    {
-      id: 'q2',
-      prompt: '8 AM lecture in pouring rain…',
-      optionA: 'Heroic sprint with umbrella',
-      optionB: 'Strategic tactical bunk',
-      colonyVotesA: 2,
-      colonyVotesB: 10,
-      collegeVotesA: 74,
-      collegeVotesB: 156,
-    },
-    {
-      id: 'q3',
-      prompt: 'Best spot to unwind after internals?',
-      optionA: 'Tapri Chai & acoustic jam',
-      optionB: 'Cold room + anime binge',
-      colonyVotesA: 8,
-      colonyVotesB: 4,
-      collegeVotesA: 118,
-      collegeVotesB: 112,
-    },
-  ];
-  return { date: today, questions };
-}

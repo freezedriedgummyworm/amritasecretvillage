@@ -54,7 +54,7 @@ export function ColonyChatScreen({
       <div class="px-4 pb-2 pt-3">
         <h2 class="text-[17px] font-extrabold text-bark">💬 {lane.name} Chat</h2>
         <p class="text-[11px] font-semibold text-bark-soft">
-          Colony Law: “{state.meeting.colonyLaw}”
+          {lane.themeTag} • {lane.residents.length} resident{lane.residents.length === 1 ? '' : 's'}
         </p>
       </div>
 
@@ -107,7 +107,7 @@ export function ColonyChatScreen({
         </>
       ) : (
         <div class="scroll-y mt-3 flex-1 space-y-2.5 px-4 pb-6">
-          {/* Always-on DA ADMIN card */}
+          {/* Always-on admin card */}
           <button
             type="button"
             onClick={() => {
@@ -129,12 +129,15 @@ export function ColonyChatScreen({
             </div>
           </button>
 
-          {/* 10-day streak gate status */}
+          {/* 5-day streak gate status */}
           <div class="rounded-2xl border border-[#DFD2BA] bg-white p-3 shadow-card">
             <div class="flex items-center justify-between text-[12px] font-extrabold text-bark">
-              <span>{unlocked ? '🔓 Player-to-Player Chat Unlocked!' : '🔒 10-Day Streak Gate'}</span>
-              <span>{streakShown}/10</span>
+              <span>{unlocked ? '🔓 Player-to-Player Chat Unlocked!' : '🔒 5-Day Streak Gate'}</span>
+              <span>{streakShown}/{CHAT_UNLOCK_STREAK}</span>
             </div>
+            <p class="mt-0.5 text-[10.5px] font-semibold text-bark-soft">
+              Two players must interact 5 days in a row to chat with each other.
+            </p>
             <div class="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[#F1E6D2]">
               <div
                 class="h-full rounded-full bg-gradient-to-r from-[#FFB347] to-[#FF6A3D]"

@@ -1,24 +1,21 @@
-import { Capacitor } from '@capacitor/core';
 import {
-  GoogleAuthProvider,
-  getRedirectResult,
   onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction, setDoc } from 'firebase/firestore';
+import { signInWithGoogle } from '../auth';
 import { auth, db, isFirebaseConfigured } from './firebase';
 import { clearLocalUser, saveLocalUser } from './storage';
-import { ADMIN_EMAIL } from '../data/admin';
-import type { McqAnswers, PrivateProfile, UserProfile } from '../types';
+import { ADMIN_DISPLAY_NAME, ADMIN_EMAIL, isReservedVisibleName } from '../data/admin';
+import type { LaneDoc, McqAnswers, PrivateProfile, UserProfile } from '../types';
 
 async function hydrateOrCreateProfile(u: User): Promise<UserProfile> {
   if (!db) throw new Error('Firestore is not initialized.');
-  const realName = u.displayName ?? 'Villager';
+
   const email = (u.email ?? '').trim().toLowerCase();
   const isConfiguredAdmin = ADMIN_EMAIL.length > 0 && email === ADMIN_EMAIL;
+  const realName = isConfiguredAdmin ? ADMIN_DISPLAY_NAME : u.displayName ?? 'Villager';
 
   const userRef = doc(db, 'users', u.uid);
   const privateRef = doc(db, 'private_profiles', u.uid);
@@ -27,15 +24,24 @@ async function hydrateOrCreateProfile(u: User): Promise<UserProfile> {
   if (snap.exists()) {
     const existing = snap.data() as UserProfile;
     const role = isConfiguredAdmin ? 'admin' : existing.role ?? 'player';
-    if (isConfiguredAdmin && existing.role !== 'admin') {
-      await setDoc(userRef, { role: 'admin', email }, { merge: true }).catch(() => {});
+    // Admin is tied ONLY to the verified VITE_ADMIN_EMAIL: keep role/isAdmin/displayName in sync
+    if (
+      isConfiguredAdmin &&
+      (existing.role !== 'admin' || existing.isAdmin !== true || existing.displayName !== ADMIN_DISPLAY_NAME)
+    ) {
+      await setDoc(
+        userRef,
+        { role: 'admin', isAdmin: true, displayName: ADMIN_DISPLAY_NAME, email },
+        { merge: true }
+      ).catch(() => {});
     }
     const profile: UserProfile = {
       ...existing,
       uid: u.uid,
       email,
-      displayName: realName,
+      displayName: isConfiguredAdmin ? ADMIN_DISPLAY_NAME : existing.displayName || realName,
       role,
+      ...(isConfiguredAdmin ? { isAdmin: true } : {}),
     };
     saveLocalUser(profile);
     return profile;
@@ -45,6 +51,7 @@ async function hydrateOrCreateProfile(u: User): Promise<UserProfile> {
     uid: u.uid,
     email,
     role: (isConfiguredAdmin ? 'admin' : 'player') as 'admin' | 'player',
+    ...(isConfiguredAdmin ? { isAdmin: true, displayName: ADMIN_DISPLAY_NAME } : {}),
     streak: 1,
     vibeCoins: 50,
     quizCompleted: false,
@@ -80,9 +87,6 @@ export function subscribeAuthSession(
     return () => {};
   }
 
-  // Handle any pending native/WebView redirect result cleanly
-  getRedirectResult(auth).catch(() => {});
-
   return onAuthStateChanged(auth, async (fbUser) => {
     if (!fbUser) {
       clearLocalUser();
@@ -103,7 +107,7 @@ export function subscribeAuthSession(
 
 /**
  * Strict Firebase Google (Gmail) Sign-In. No guest skip or mock login.
- * Uses redirect flow on native Capacitor Android/iOS WebView and popup on desktop web.
+ * Uses native @capgo/capacitor-social-login on Android/iOS and popup on web.
  */
 export async function signInWithCampusGoogle(): Promise<UserProfile | null> {
   if (!isFirebaseConfigured || !auth || !db) {
@@ -112,21 +116,7 @@ export async function signInWithCampusGoogle(): Promise<UserProfile | null> {
     );
   }
 
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-
-  if (Capacitor.isNativePlatform()) {
-    const webClientId = (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim();
-    if (!webClientId) {
-      throw new Error(
-        'Native Google Sign-In requires VITE_GOOGLE_WEB_CLIENT_ID in .env and android/app/google-services.json (with SHA-1 added in Firebase Console).'
-      );
-    }
-    await signInWithRedirect(auth, provider);
-    return null; // onAuthStateChanged resolves once redirect completes
-  }
-
-  const cred = await signInWithPopup(auth, provider);
+  const cred = await signInWithGoogle();
   return hydrateOrCreateProfile(cred.user);
 }
 
@@ -167,6 +157,72 @@ export async function saveQuizCompletion(
       },
       { merge: true }
     );
+  }
+
+  saveLocalUser(nextUser);
+  return nextUser;
+}
+
+export async function updateUserProfileDetails(
+  user: UserProfile,
+  updates: { displayName: string; vibeTags: string[]; bio: string },
+  lanes: LaneDoc[]
+): Promise<UserProfile> {
+  const cleanName = updates.displayName.trim().slice(0, 24);
+  if (!cleanName) throw new Error('Display name cannot be empty.');
+  const isAdm = user.isAdmin === true || user.role === 'admin';
+  if (!isAdm && isReservedVisibleName(cleanName)) {
+    throw new Error('Only the village admin can use the name "admin".');
+  }
+  const cleanTags = updates.vibeTags
+    .map((t) => t.trim().slice(0, 24))
+    .filter(Boolean)
+    .slice(0, 6);
+  const cleanBio = updates.bio.trim().slice(0, 240);
+
+  const nextUser: UserProfile = {
+    ...user,
+    displayName: isAdm ? ADMIN_DISPLAY_NAME : cleanName,
+    vibeTags: cleanTags,
+    bio: cleanBio,
+    lastActiveAt: Date.now(),
+  };
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(
+      doc(db, 'users', user.uid),
+      {
+        displayName: nextUser.displayName,
+        vibeTags: cleanTags,
+        bio: cleanBio,
+        lastActiveAt: nextUser.lastActiveAt,
+      },
+      { merge: true }
+    );
+
+    const targetLane =
+      lanes.find((l) => l.residents.some((r) => r.uid === user.uid)) ??
+      (user.laneId ? lanes.find((l) => l.id === user.laneId) : undefined);
+
+    if (targetLane) {
+      const laneRef = doc(db, 'lanes', targetLane.id);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(laneRef);
+        if (!snap.exists()) return;
+        const data = snap.data() as LaneDoc;
+        const residents = (data.residents ?? []).map((r) =>
+          r.uid === user.uid
+            ? {
+                ...r,
+                displayName: nextUser.displayName,
+                sharedTags: cleanTags.slice(0, 3),
+                bio: cleanBio,
+              }
+            : r
+        );
+        tx.update(laneRef, { residents });
+      }).catch(() => {});
+    }
   }
 
   saveLocalUser(nextUser);
